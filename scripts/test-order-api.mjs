@@ -20,8 +20,23 @@ try{
  assert.doesNotMatch(await orbitHome.text(), /\/scene-[^"\s]+\.js/);
 
  assert.equal((await mf.dispatchFetch('https://localhost/api/health')).status,503,'missing migrations must fail readiness');
- for(const filename of (await fs.readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort()){const sql=await fs.readFile('drizzle/'+filename,'utf8');for(const statement of sql.split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean))await db.prepare(statement).run();}
- const ready=await mf.dispatchFetch('https://localhost/api/health');assert.equal(ready.status,200);assert.equal((await ready.json()).checks.hostingQueue,true);
+ const migrations=(await fs.readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort();
+ for(const filename of migrations){
+  if(filename.startsWith('0006_')){
+   const missingCatalog=await mf.dispatchFetch('https://localhost/api/health');
+   const readiness=await missingCatalog.json();
+   assert.equal(missingCatalog.status,503);
+   assert.equal(readiness.checks.database,true);
+   assert.equal(readiness.checks.catalog,false);
+  }
+  const sql=await fs.readFile('drizzle/'+filename,'utf8');
+  for(const statement of sql.split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean))await db.prepare(statement).run();
+ }
+ const ready=await mf.dispatchFetch('https://localhost/api/health');
+ assert.equal(ready.status,200);
+ const checks=(await ready.json()).checks;
+ assert.equal(checks.hostingQueue,true);
+ assert.equal(checks.catalog,true);
  const signed=(id)=>{const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),query_id:'qa-'+id,user:JSON.stringify({id,first_name:'QA '+id,username:'qa_'+id})});const data=[...p].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>`${k}=${v}`).join('\n');const secret=createHmac('sha256','WebAppData').update('12345:local-test-only-not-a-real-token').digest();p.set('hash',createHmac('sha256',secret).update(data).digest('hex'));return p.toString()};
  const identities={packageBuyer:{'x-telegram-init-data':signed(90004)},owner:{'x-telegram-init-data':signed(90001)},alice:{'x-telegram-init-data':signed(90002)},bob:{'x-telegram-init-data':signed(90003)},forged:{'oai-authenticated-user-id':'owner-test','oai-authenticated-user-email':'owner@example.test'},tampered:{'x-telegram-init-data':signed(90002).replace('90002','90001')}};
  async function call(role,url,method='GET',body){const headers={...(identities[role]||{})};if(body&&!(body instanceof FormData))headers['Content-Type']='application/json';const prepared=new Request('http://localhost'+url,{method,headers,body:body instanceof FormData?body:body?JSON.stringify(body):undefined});const response=await mf.dispatchFetch(prepared.url,{method,headers:Object.fromEntries(prepared.headers),body:method==='GET'?undefined:await prepared.arrayBuffer()});const text=await response.text();let data;try{data=JSON.parse(text)}catch{throw new Error(`${method} ${url}: ${response.status} ${text.slice(0,200)}`)}return {status:response.status,data};}

@@ -3,7 +3,7 @@ import {configurationChecks} from '../../../lib/readiness';
 import {hostingEnabled} from '../../../lib/hosting';
 // A read-only readiness probe. It never creates tables or calls Telegram.
 export async function GET(){
- const e=runtime(),checks:{[key:string]:boolean}={...configurationChecks(e),database:false};
+ const e=runtime(),checks:{[key:string]:boolean}={...configurationChecks(e),database:false,catalog:false};
  if(e.DB)try{
   // Check every runtime table and its expected columns, including migration 0002.
   // LIMIT 0 checks schema without reading customer records or receipts.
@@ -19,6 +19,17 @@ export async function GET(){
    e.DB.prepare('SELECT image_key,position,data FROM receipt_chunks LIMIT 0'),
   ]);checks.database=true;
  }catch{ /* Report readiness only; do not expose SQL or customer data. */ }
+ // Report the shop schema separately so a missed migration is visible before launch.
+ if(e.DB)try{
+  await e.DB.batch([
+   e.DB.prepare('SELECT id,service_id,slug,content,amount,state,position,revision FROM packages LIMIT 0'),
+   e.DB.prepare('SELECT id,content,amount,quantity_limit,state,revision FROM add_ons LIMIT 0'),
+   e.DB.prepare('SELECT package_id,add_on_id,position FROM package_add_ons LIMIT 0'),
+   e.DB.prepare('SELECT order_id,snapshot FROM order_selections LIMIT 0'),
+   e.DB.prepare('SELECT id,rate_key,service_name,name,contact,method,brief,deadline,reference,snapshot,state,created_at FROM inquiries LIMIT 0'),
+   e.DB.prepare('SELECT id,actor,kind,item_id,state,revision,created_at FROM catalog_activity LIMIT 0'),
+  ]);checks.catalog=true;
+ }catch{ /* Leave the catalog unready without exposing schema or inquiry contents. */ }
  if(e.K9_HOSTING_SECRET!==undefined){
   checks.hostingQueue=false;
   if(hostingEnabled(e.K9_HOSTING_SECRET)&&e.K9_HOSTING_SECRET!==e.TELEGRAM_WEBHOOK_SECRET&&e.DB)try{
