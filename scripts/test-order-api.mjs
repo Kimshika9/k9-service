@@ -23,7 +23,7 @@ try{
  for(const filename of (await fs.readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort()){const sql=await fs.readFile('drizzle/'+filename,'utf8');for(const statement of sql.split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean))await db.prepare(statement).run();}
  const ready=await mf.dispatchFetch('https://localhost/api/health');assert.equal(ready.status,200);assert.equal((await ready.json()).checks.hostingQueue,true);
  const signed=(id)=>{const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),query_id:'qa-'+id,user:JSON.stringify({id,first_name:'QA '+id,username:'qa_'+id})});const data=[...p].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>`${k}=${v}`).join('\n');const secret=createHmac('sha256','WebAppData').update('12345:local-test-only-not-a-real-token').digest();p.set('hash',createHmac('sha256',secret).update(data).digest('hex'));return p.toString()};
- const identities={owner:{'x-telegram-init-data':signed(90001)},alice:{'x-telegram-init-data':signed(90002)},bob:{'x-telegram-init-data':signed(90003)},forged:{'oai-authenticated-user-id':'owner-test','oai-authenticated-user-email':'owner@example.test'},tampered:{'x-telegram-init-data':signed(90002).replace('90002','90001')}};
+ const identities={packageBuyer:{'x-telegram-init-data':signed(90004)},owner:{'x-telegram-init-data':signed(90001)},alice:{'x-telegram-init-data':signed(90002)},bob:{'x-telegram-init-data':signed(90003)},forged:{'oai-authenticated-user-id':'owner-test','oai-authenticated-user-email':'owner@example.test'},tampered:{'x-telegram-init-data':signed(90002).replace('90002','90001')}};
  async function call(role,url,method='GET',body){const headers={...(identities[role]||{})};if(body&&!(body instanceof FormData))headers['Content-Type']='application/json';const prepared=new Request('http://localhost'+url,{method,headers,body:body instanceof FormData?body:body?JSON.stringify(body):undefined});const response=await mf.dispatchFetch(prepared.url,{method,headers:Object.fromEntries(prepared.headers),body:method==='GET'?undefined:await prepared.arrayBuffer()});const text=await response.text();let data;try{data=JSON.parse(text)}catch{throw new Error(`${method} ${url}: ${response.status} ${text.slice(0,200)}`)}return {status:response.status,data};}
  let setupResult=await call('alice','/api/telegram/setup','POST',{});assert.equal(setupResult.status,403);
  assert.equal((await call('','/api/telegram/status')).status,401);
@@ -159,6 +159,57 @@ try{
  const contender=()=>call('owner','/api/owner/orders','POST',{id:direct.results[0].id,version:0,action:'quote',amount:17000});
  const race=await Promise.all([contender(),contender()]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
  assert.equal((await db.prepare('SELECT count(*) AS n FROM order_events WHERE order_id=? AND event=?').bind(direct.results[0].id,'quote').first()).n,1);
+ const packageContent = (title) => Object.fromEntries(
+  ['title', 'description', 'details', 'includes', 'excludes', 'turnaround'].map(key => [key, {en: key === 'title' ? title : 'Test catalog scope', my: ''}]));
+ const addonInput = {kind: 'addon', content: packageContent('Extra page'), amount: 5000, limit: 3, state: 'published'};
+ assert.equal((await call('alice', '/api/owner/catalog')).status, 403);
+ assert.equal((await call('', '/api/owner/catalog')).status, 401);
+ const addon = await call('owner', '/api/owner/catalog', 'POST', addonInput);
+ assert.equal(addon.status, 200, JSON.stringify(addon));
+ const packageInput = {kind: 'package', serviceId: 'website', slug: 'business-site-test', content: packageContent('Business site'), amount: 65000, position: 0, state: 'draft', addOnIds: [addon.data.id]};
+ const draft = await call('owner', '/api/owner/catalog', 'POST', packageInput);
+ assert.equal(draft.status, 200, JSON.stringify(draft));
+ assert.equal((await call('', '/api/packages')).data.packages.length, 0);
+ const published = await call('owner', '/api/owner/catalog', 'POST', {...packageInput, ...draft.data, state: 'published'});
+ assert.equal(published.status, 200, JSON.stringify(published));
+ assert.equal((await call('owner', '/api/owner/catalog', 'POST', {...packageInput, ...draft.data})).status, 409);
+ const catalog = await call('', '/api/packages');
+ assert.equal(catalog.data.packages[0].addOns[0].id, addon.data.id);
+ const page = await mf.dispatchFetch('https://localhost/packages');
+ assert.equal(page.status, 200);
+ assert.match(await page.text(), /Business site/);
+ const servicesPage = await mf.dispatchFetch('https://localhost/services');
+ assert.equal(servicesPage.status, 200);
+ assert.match(await servicesPage.text(), /ဝန်ဆောင်မှုများ/);
+
+ const selection = {packageId: published.data.id, revision: published.data.revision, addOns: [{id: addon.data.id, revision: addon.data.revision, quantity: 2}]};
+ const validOrder = {serviceId: 'website', requestId: crypto.randomUUID(), details: 'Sample business project for integration testing.', selection, amount: 1};
+ const incorrectService = await call('packageBuyer', '/api/orders', 'POST', {...validOrder, serviceId: 'telegram-bot'});
+ assert.equal(incorrectService.status, 409);
+ const incorrectQuantity = await call('packageBuyer', '/api/orders', 'POST', {...validOrder, selection: {...selection, addOns: [{...selection.addOns[0], quantity: 4}]}});
+ assert.equal(incorrectQuantity.status, 409);
+ const order = await call('packageBuyer', '/api/orders', 'POST', validOrder);
+ assert.equal(order.status, 201, JSON.stringify(order));
+ assert.equal(order.data.order.amount, 75000);
+ const archived = await call('owner', '/api/owner/catalog', 'POST', {...packageInput, ...published.data, state: 'archived'});
+ assert.equal(archived.status, 200);
+ assert.equal((await call('', '/api/packages')).data.packages.length, 0);
+ assert.equal((await call('packageBuyer', '/api/orders', 'POST', {...validOrder, requestId: crypto.randomUUID()})).status, 409);
+ const retry = await call('packageBuyer', '/api/orders', 'POST', validOrder);
+ assert.equal(retry.data.order.id, order.data.order.id);
+ assert.equal((await call('packageBuyer', '/api/orders/' + order.data.order.id)).data.order.selection.total, 75000);
+ assert.equal((await call('alice', '/api/orders/' + order.data.order.id)).status, 404);
+ const inquiryData = {serviceId: 'website', requestId: crypto.randomUUID(), customer: 'Test guest', contact: 'test@example.com', method: 'Email', details: 'Requesting a custom portfolio website.', reference: 'https://example.com'};
+ assert.equal((await call('', '/api/inquiries', 'POST', {...inquiryData, reference: 'javascript:alert(1)'})).status, 400);
+ const inquiry = await call('', '/api/inquiries', 'POST', inquiryData);
+ assert.equal(inquiry.status, 201, JSON.stringify(inquiry));
+ assert.deepEqual(Object.keys(inquiry.data), ['id']);
+ assert.equal((await call('', '/api/inquiries', 'POST', inquiryData)).data.id, inquiry.data.id);
+ const adminCatalog = (await call('owner', '/api/owner/catalog')).data;
+ assert.equal(adminCatalog.inquiries.find(item => item.id === inquiry.data.id)?.state, 'new');
+ assert.equal((await call('owner', '/api/owner/catalog', 'POST', {kind: 'inquiry', id: inquiry.data.id, state: 'reviewed'})).status, 200);
+ assert.equal(adminCatalog.activity.length, 4);
+ console.log('Catalog and inquiry integration passed: owner permissions, publication, server pricing, stale pricing, snapshots, safe references and idempotent submission.');
  console.log('Production integration: readiness/schema, owner-only webhook diagnostics/setup, wrong URL detection, cross-origin rejection, direct bot order/replay, Rich Message fallback, concurrent updates and Delivery → Done passed.');
  console.log(`Receipt storage ${process.env.K9_TEST_STORAGE||'d1'}: >2 MB image round-trip and private access passed.`);
  console.log('API integration passed: Telegram signature and cookie identity, forged header rejection, disabled public owner activation, customer/owner separation, cross-customer isolation, protected receipts, server price, quote, receipt upload, payment verification, stale update protection, Processing/Done, and customer-safe data.');

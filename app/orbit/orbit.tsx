@@ -28,6 +28,7 @@ export default function Orbit(){
  const closeButton=useRef<HTMLButtonElement>(null);
  const labels=useRef<HTMLDivElement>(null);
  const lastFocus=useRef(false);
+ useEffect(()=>{document.documentElement.lang=language==='MM'?'my':'en';},[language]);
  const words=language==='MM'?my:en;
  const featured=services.filter(service=>orbitIds.includes(service.id));
  const active=services.find(service=>service.id===selection);
@@ -43,7 +44,7 @@ export default function Orbit(){
  };
 
  useEffect(()=>{
-  const tick=requestAnimationFrame(()=>{try{if(localStorage.getItem('k9-language')==='MM')setLanguage('MM');}catch{}});
+  const tick=requestAnimationFrame(()=>{try{if(localStorage.getItem('k9-language')!=='EN')setLanguage('MM');}catch{}});
   return ()=>cancelAnimationFrame(tick);
  },[]);
  useEffect(()=>{
@@ -116,7 +117,7 @@ export default function Orbit(){
    </div>
   </header>
   <div className="orbit-wrap">
-   <div className="orbit-intro"><p>{words.eyebrow}</p><h1>{words.title}</h1><p>{words.intro}</p></div>
+   <div className="orbit-intro"><p>{words.eyebrow}</p><h1>{words.title}</h1><p>{words.intro.replace("{count}",String(services.length))}</p></div>
    <div className="orbit-layout">
     <div className={expanded?'orbit-stage is-expanded':'orbit-stage'} role={expanded?'dialog':undefined} aria-modal={expanded||undefined}
       aria-label={words.scene} onKeyDown={onKeys}>

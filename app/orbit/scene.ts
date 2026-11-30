@@ -8,7 +8,7 @@ import {
 
 export type OrbitControls = {
  dispose:()=>void; select:(id:string|null)=>void; zoom:(direction:number)=>void;
- reset:()=>void; expand:(expanded:boolean)=>void; setAvailable:(ids:string[])=>void;
+ reset:()=>void; expand:(expanded:boolean)=>void; setAvailable:(ids:string[])=>void; heroProgress:(value:number)=>void;
 };
 
 const ids=['telegram-bot','website','mini-app','video-editing','digital-products','custom'];
@@ -115,7 +115,7 @@ function initialTier(){
  return 3;
 }
 
-export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect:(id:string)=>void,onHover:(id:string|null)=>void,onLoss:()=>void):OrbitControls|null{
+export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect:(id:string)=>void,onHover:(id:string|null)=>void,onLoss:()=>void,hero=false):OrbitControls|null{
  let gl:WebGL2RenderingContext|null=null;
  try{gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'low-power'});}catch{return null;}
  if(!gl)return null;
@@ -183,6 +183,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   const object=satellite(index,fullMaterials);
   object.userData.service=id;
   scene.add(object);
+  if(hero)object.visible=false;
   return object;
  });
  const cameraTarget=new Vector3();
@@ -195,7 +196,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  let selected:string|null=null,hovered:string|null=null,gesture=false,expanded=false,visible=true,disposed=false;
  let tier=initialTier(),clock=0,raf=0,last=0,lastFrame=0,resizeNeeded=true,activeUntil=0;
  let performanceSince=0,frameCount=0,frameTime=0,lastTap=0;
- let azimuth=.15,polar=1.04,distance=11.9,targetAzimuth=azimuth,targetPolar=polar,targetDistance=distance;
+ let azimuth=.15,polar=1.04,distance=hero?9.6:11.9,targetAzimuth=azimuth,targetPolar=polar,targetDistance=distance;
  let pinch=0,width=1,height=1,hold=0;
  const setHover=(id:string|null)=>{if(id!==hovered){hovered=id;onHover(id);}};
  const wake=(activity=false)=>{
@@ -230,7 +231,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   const elapsed=lastFrame?now-lastFrame:0;
   const delta=Math.min(.1,last?(now-last)/1000:1/30);
   lastFrame=now;last=now;clock+=delta;
-  if(engaged&&tier>1&&elapsed>0){
+  if((engaged||hero)&&tier>1&&elapsed>0){
    performanceSince ||= now;frameCount++;frameTime+=elapsed;
    if(now-performanceSince>=2000){
     if(frameTime/frameCount>25){tier--;resizeNeeded=true;}
@@ -241,7 +242,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   if(resizeNeeded||Math.abs(renderer.getPixelRatio()-desiredDpr)>.01)resize();
   disk.material.uniforms.time.value=clock;
   dust.material.uniforms.time.value=clock;
-  dust.visible=tier>1;dustGeometry.setDrawRange(0,tier===3?8000:2000);
+  dust.visible=tier>1;dustGeometry.setDrawRange(0,hero?1000:tier===3?8000:2000);
   halo.material.uniforms.soft.value=tier===3?1:0;
   objects.forEach((object,index)=>{
    const angle=index*tau/objects.length+clock*tau/(108+index*12);
@@ -363,6 +364,13 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  wake();
  return {
   dispose,zoom,reset,
+  heroProgress(value){
+   if(!hero)return;
+   const phase=MathUtils.clamp(value,0,1);
+   targetAzimuth=.15+phase*.48;targetPolar=1.04-phase*.23;targetDistance=9.6+phase*.9;
+   objects.forEach((object,index)=>{object.visible=phase>.48&&index<3;});
+   wake();
+  },
   expand(value){expanded=value;resizeNeeded=true;wake(true);},
   setAvailable(available){objects.forEach(object=>{object.visible=available.includes(object.userData.service);});wake();},
   select(id){

@@ -43,6 +43,13 @@
       "when": 1794315037498,
       "tag": "0005_crazy_electro",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796054988445,
+      "tag": "0006_pretty_vengeance",
+      "breakpoints": true
     }
   ]
 }

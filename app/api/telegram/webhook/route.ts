@@ -40,6 +40,11 @@ if(isOwner){
  return json({ok:true});
 }
 if(text==='/cancel'||data==='cancel'){await getDb().delete(botSessions).where(eq(botSessions.chatId,chat));await say(chat,'Draft cancelled. Use /order whenever you’re ready.');return json({ok:true});}
+const inquiryHandoff=/^\/start inquiry_([0-9a-f-]{36})$/.exec(text);
+if(inquiryHandoff){
+ await say(chat,'Website inquiry reference: K9Q-'+inquiryHandoff[1]+'\nKeep this code handy when speaking with K9 support.');
+ return json({ok:true});
+}
 if(/^\/(start|services|order)( |$)/.test(text)){const list=await catalog();await session(chat,{step:'pick'});const keyboard:{text:string;callback_data?:string;web_app?:{url:string}}[][]=list.map(s=>[{text:s.name,callback_data:`pick:${s.id}`}]);if(e.SITE_URL)keyboard.unshift([{text:'Open Mini App',web_app:{url:e.SITE_URL}}]);await say(chat,'K9 SERVICE\nOne identity. Many capabilities.\n\nChoose a service to start your direct order, or open the Mini App.',{inline_keyboard:keyboard},text.startsWith('/start')?'welcome':'order');return json({ok:true});}
 if(text==='/orders'){const list=await getDb().select().from(orders).where(eq(orders.customerKey,`tg:${from.id}`)).orderBy(desc(orders.createdAt)).limit(10);await say(chat,list.length?list.map(o=>`${o.serviceName} · ${o.status}\n${o.id.slice(0,11)}`).join('\n\n'):'You have no orders yet. Use /order to start.',widgetsEnabled()?{inline_keyboard:list.map(o=>[{text:o.id.slice(0,11),callback_data:'w:order:'+o.id}])}:undefined);return json({ok:true});}
 const saved=await getDb().select().from(botSessions).where(eq(botSessions.chatId,chat)).get();let draft=saved&&Date.now()-Date.parse(saved.updatedAt)<86400000?JSON.parse(saved.data):null;

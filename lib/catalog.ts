@@ -1,3 +1,4 @@
+import type {PackageSnapshot} from './package-model';
 export type Service = { id:string; name:string; category:string; description:string; price:string; delivery:string; icon:string; tag:string; active:boolean; featured:boolean; requirements:string[]; priceMmk?:number|null; };
 export const categories = ['All services','Development','Creative','Digital products','Custom'];
 export const defaultServices: Service[] = [
@@ -14,7 +15,7 @@ export const statuses = ['Pending Review','Pending Payment','Pending Approval','
 export const paymentStatuses = ['Unpaid','Proof Submitted','Paid','Rejected'] as const;
 export const normalizeStatus=(s:string)=>({New:'Pending Review',Reviewing:'On Hold',Accepted:'Pending Review','In Progress':'Processing',Completed:'Done'}[s]||s);
 export const money=(amount:number|null|undefined)=>amount==null?'Quote pending':new Intl.NumberFormat('en-US').format(amount)+' MMK';
-export type Order = { amount:number|null;currency:string;serviceSnapshot:string;paymentStatus:string;version:number;internalNote?:string;deliveryNote:string;payments?:Payment[];events?:OrderEvent[]; id:string;customerKey:string;customer:string;contact:string;serviceId:string;serviceName:string;details:string;budget:string;deadline:string;reference:string;source:string;status:string;history:string;telegramChat:string|null;notification:string;createdAt:string;updatedAt:string; };
+export type Order = { selection?:PackageSnapshot|null; amount:number|null;currency:string;serviceSnapshot:string;paymentStatus:string;version:number;internalNote?:string;deliveryNote:string;payments?:Payment[];events?:OrderEvent[]; id:string;customerKey:string;customer:string;contact:string;serviceId:string;serviceName:string;details:string;budget:string;deadline:string;reference:string;source:string;status:string;history:string;telegramChat:string|null;notification:string;createdAt:string;updatedAt:string; };
 
 export type Payment={id:string;orderId:string;provider:string;transactionId:string;payerName:string;amount:number;status:string;reason:string;createdAt:string;verifiedAt:string|null;proofPath?:string};
 export type OrderEvent={id:string;actorRole:string;event:string;fromStatus:string;toStatus:string;reason:string;createdAt:string};
