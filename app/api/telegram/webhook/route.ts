@@ -1,3 +1,4 @@
+import {miniEntryCopy} from '../../../../lib/i18n/mini-entry';
 import { getDb } from '../../../../db';
 import { orders,botSessions,webhookUpdates } from '../../../../db/schema';
 import { eq,desc } from 'drizzle-orm';
@@ -32,11 +33,18 @@ if(data.startsWith('status:')){if(String(from.id)!==e.OWNER_TELEGRAM_ID)return j
 if(text==='/id'){await say(chat,'Your Telegram user ID: '+from.id+'\nUse this numeric ID as OWNER_TELEGRAM_ID only for your own owner account.');return json({ok:true});}
 if(isOwner){
  const buttons=[];
- if(e.SITE_URL)buttons.push([{text:'Open Owner Page',web_app:{url:e.SITE_URL.replace(/\/$/,'')+'/owner'}}]);
+ if(e.SITE_URL)buttons.push([{text:miniEntryCopy[widgetLocale(from.language_code)==='my'?'MM':'EN'].openOwner,web_app:{url:e.SITE_URL.replace(/\/$/,'')+'/owner'}}]);
  if(canHost)buttons.push([{text:'Hosting',callback_data:'h:menu'}]);
  if(widgetsEnabled()){const c=widgetCopy[widgetLocale(from.language_code)];buttons.push([{text:c.owner,callback_data:'w:owner'},{text:c.hosting,callback_data:'w:hosting'}]);}
  buttons.push([{text:'Test Premium emoji',callback_data:'emoji:test'}]);
  await say(chat,'K9 OWNER CONTROL\nManage customer orders, payment receipts, Processing and Done from the owner dashboard.\n\nEmoji tools\n/addemoji role — send an emoji to set it\n/emojis — view saved roles\n/delemoji role — remove a custom emoji\n/emojitest — preview every role',buttons.length?{inline_keyboard:buttons}:undefined);
+ return json({ok:true});
+}
+if(/^\/start (app|products)$/.test(text)&&e.SITE_URL){
+ const words=miniEntryCopy[widgetLocale(from.language_code)==='my'?'MM':'EN'];
+ const portal=text.endsWith(' products')?'/products':'/';
+ const button=portal==='/products'?words.shop:words.open;
+ await say(chat,words.welcome,{inline_keyboard:[[{text:button,web_app:{url:new URL(portal,e.SITE_URL).href}}]]});
  return json({ok:true});
 }
 if(text==='/cancel'||data==='cancel'){await getDb().delete(botSessions).where(eq(botSessions.chatId,chat));await say(chat,'Draft cancelled. Use /order whenever you’re ready.');return json({ok:true});}

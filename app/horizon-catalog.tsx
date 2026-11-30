@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Box, Bot, Clapperboard, Globe, Smartphone, Sparkles } from 'lucide-react';
 import { defaultServices, money, type Service } from '../lib/catalog';
+import { miniEntryCopy } from '../lib/i18n/mini-entry';
 import { shop, tagline, type ShopLocale } from '../lib/i18n/shop';
 import { serviceCopy } from './orbit/my';
 import HeroScene from './hero-scene';
@@ -52,6 +53,7 @@ export default function HorizonCatalog({ services, lang, error, onRetry, onOrder
             <span style={{ translate: `${offset.x}px ${offset.y}px` }}>{words.browse}<ArrowRight size={19}/></span>
           </a>
           <a className="shop-secondary" href="/orbit">{words.orbit}<ArrowUpRight size={17}/></a>
+          <a className="shop-secondary" href="/api/auth/login?mini=shop" target="_top">{miniEntryCopy[lang].open}<ArrowUpRight size={17}/></a>
         </div>
       </div>
       <HeroScene pause={words.pause} play={words.play}/>

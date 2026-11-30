@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Copy, Download, ExternalLink } from 'lucide-react';
 import { money, type Order } from '../lib/catalog';
+import { miniEntryCopy } from '../lib/i18n/mini-entry';
 import { productCopy } from '../lib/i18n/products';
 import type { ShopLocale } from '../lib/i18n/shop';
 import type { Api, OrderResponse, SessionUser } from '../lib/api-types';
@@ -50,6 +51,7 @@ export default function ShopProducts({ api, user, authReady, lang, selectedId, p
   return <section className="shop-browse shop-width" aria-labelledby="shop-products-title">
     <div className="shop-browse-heading">
       <h1 id="shop-products-title">{copy.ready}</h1><p>{copy.subtitle}</p>
+      {!user&&authReady&&<a href="/api/auth/login?mini=products" target="_top" className="shop-secondary">{miniEntryCopy[lang].open}<ArrowRight size={17}/></a>}
     </div>
     {error && <Notice error>{error} <button type="button" onClick={() => setReload(value => value + 1)}>{copy.retry}</button></Notice>}
     {!products && !error && <p role="status">{copy.busy}</p>}

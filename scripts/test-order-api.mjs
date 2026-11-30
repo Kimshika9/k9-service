@@ -17,7 +17,9 @@ try{
  assert.ok(orbitHtml.includes('Service list'));
  const orbitHome=await mf.dispatchFetch('https://localhost/');
  assert.equal(orbitHome.status,200);
- assert.doesNotMatch(await orbitHome.text(), /\/scene-[^"\s]+\.js/);
+ const homeHtml=await orbitHome.text();
+ assert.ok(homeHtml.includes('/api/auth/login?mini=shop'));
+ assert.doesNotMatch(homeHtml, /\/scene-[^"\s]+\.js/);
 
  assert.equal((await mf.dispatchFetch('https://localhost/api/health')).status,503,'missing migrations must fail readiness');
  const migrations=(await fs.readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort();
@@ -244,6 +246,17 @@ try{
  assert.equal(items[0].price,10000);
  const loginProduct = await mf.dispatchFetch('https://localhost/api/auth/login?product='+master.id,{redirect:'manual'});
  assert.match(loginProduct.headers.get('location'),new RegExp('start=product_'+master.id+'$'));
+ for(const [view,payload] of [['shop','app'],['products','products'],['owner','owner']]){
+  const launch=await mf.dispatchFetch('https://localhost/api/auth/login?mini='+view,{headers:identities.alice,redirect:'manual'});
+  assert.equal(launch.status,302);
+  assert.equal(launch.headers.get('location'),'https://t.me/k9_test_bot?start='+payload);
+ }
+ await hook(message(806677,'/start products'));
+ assert.equal(new URL(telegramCalls.at(-1).body.reply_markup.inline_keyboard[0][0].web_app.url).pathname,'/products');
+ await hook(ownerMessage(806678,'/start owner'));
+ assert.equal(new URL(telegramCalls.at(-1).body.reply_markup.inline_keyboard[0][0].web_app.url).pathname,'/owner');
+ await hook(message(806679,'/start owner'));
+ assert.equal(telegramCalls.at(-1).body.reply_markup.inline_keyboard.flat().some(item=>item.web_app?.url.endsWith('/owner')),false);
  await hook(message(806676,'/start product_'+master.id));
  assert.ok(telegramCalls.at(-1).body.reply_markup.inline_keyboard[0][0].web_app.url.endsWith('/products?product='+master.id));
  const buyInput={productId:master.id,revision:items[0].revision,requestId:crypto.randomUUID(),amount:1,details:'ignored'};
