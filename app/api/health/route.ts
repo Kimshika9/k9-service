@@ -28,6 +28,8 @@ export async function GET(){
    e.DB.prepare('SELECT order_id,snapshot FROM order_selections LIMIT 0'),
    e.DB.prepare('SELECT id,rate_key,service_name,name,contact,method,brief,deadline,reference,snapshot,state,created_at FROM inquiries LIMIT 0'),
    e.DB.prepare('SELECT id,actor,kind,item_id,state,revision,created_at FROM catalog_activity LIMIT 0'),
+   e.DB.prepare('SELECT id,title,description,price,state,revision,delivery_type,delivery_value,updated_at FROM products LIMIT 0'),
+   e.DB.prepare('SELECT order_id,product_id,delivery_type,delivery_value FROM product_purchases LIMIT 0'),
   ]);checks.catalog=true;
  }catch{ /* Leave the catalog unready without exposing schema or inquiry contents. */ }
  if(e.K9_HOSTING_SECRET!==undefined){

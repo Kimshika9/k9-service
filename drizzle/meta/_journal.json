@@ -50,6 +50,13 @@
       "when": 1796054988445,
       "tag": "0006_pretty_vengeance",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796057890511,
+      "tag": "0007_ready_made_products",
+      "breakpoints": true
     }
   ]
 }

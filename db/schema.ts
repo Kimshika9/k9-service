@@ -79,3 +79,16 @@ export const catalogActivity = sqliteTable('catalog_activity', {
   itemId: text('item_id').notNull(), state: text('state').notNull(), revision: text('revision').notNull(),
   createdAt: text('created_at').notNull()
 });
+
+export const products = sqliteTable('products', {
+  id: text('id').primaryKey(), title: text('title').notNull(),
+  description: text('description').notNull(), price: integer('price').notNull(),
+  state: text('state').notNull(), revision: text('revision').notNull(),
+  deliveryType: text('delivery_type').notNull(), deliveryValue: text('delivery_value').notNull(),
+  updatedAt: text('updated_at').notNull()
+});
+export const productPurchases = sqliteTable('product_purchases', {
+  orderId: text('order_id').primaryKey().references(() => orders.id),
+  productId: text('product_id').notNull().references(() => products.id),
+  deliveryType: text('delivery_type').notNull(), deliveryValue: text('delivery_value').notNull()
+});

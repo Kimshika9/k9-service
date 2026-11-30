@@ -134,3 +134,17 @@
 }
 .desktop-nav a {display:inline-flex; align-items:center; min-height:48px; color:var(--shop-muted); font-size:12px;}
 .desktop-nav a:hover {color:var(--shop-text);}
+.shop-product-content {
+  max-height: 28rem;
+  overflow: auto;
+  padding: 14px;
+  background: var(--shop-panel);
+  border: 1px solid var(--shop-edge);
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media(max-width:640px) {
+  .bottom-nav button {flex:1 1 0; min-width:0; min-height:48px; overflow-wrap:anywhere; padding-inline:2px;}
+}
