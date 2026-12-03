@@ -27,44 +27,105 @@ const backgroundFragment=`
   vec2 mapped=coord + (bend*0.0018/(r*r+0.005))*d/vec2(aspect,1.0);
   float star=texture2D(stars,fract(mapped)).r;
   float haze=exp(-2.7*length(d*vec2(1.05,1.75)));
-  gl_FragColor=vec4(ink+violet*(0.10*haze+star*0.60),1.0);
+  vec2 cloud=vec2(d.x*.9+d.y*.42,d.y*3.1-d.x*.77);
+  float nebula=exp(-3.9*length(cloud+vec2(.16,-.36)));
+  gl_FragColor=vec4(ink+violet*(.065*haze+.055*nebula+pow(star,1.5)*.75),1.0);
+ }`;
+// The inner shadow is a depth-writing sphere; the plasma is a separate,
+// slightly warped 3D annulus. Its near side crosses *in front* of the shadow.
+const coreVertex=`
+ varying vec3 viewNormal, viewRay;
+ void main(){
+  vec4 view=modelViewMatrix*vec4(position,1.0);
+  viewNormal=normalMatrix*normal;
+  viewRay=-view.xyz;
+  gl_Position=projectionMatrix*view;
+ }`;
+const coreFragment=`
+ varying vec3 viewNormal, viewRay;
+ void main(){
+  vec3 n=normalize(viewNormal);
+  float facing=max(0.0,dot(n,normalize(viewRay)));
+  float lit=pow(max(0.0,dot(n,normalize(vec3(-.55,.67,.23)))),1.6);
+  float edge=pow(1.0-facing,5.5);
+  vec3 rim=mix(vec3(.12,.045,.25),vec3(.55,.28,.86),lit);
+  gl_FragColor=vec4(vec3(.005,.003,.015)+rim*edge*.52,1.0);
+ }`;
+const diskVertex=`
+ varying vec2 disc;
+ void main(){
+  disc=position.xy;
+  float r=length(disc), a=atan(disc.y,disc.x);
+  float lift=(.044*sin(a*3.0+r*4.0)+.073*sin(a-r*1.6))*(r-1.0);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(disc,lift,1.0);
  }`;
 const diskFragment=`
- varying vec2 coord;
+ varying vec2 disc;
  uniform float time;
- uniform vec3 indigo,violet,ice;
- void main(){
-  vec2 p=(coord-.5)*2.0;
+ float filament(float phase){
+  // Suppress subpixel strands on phone screens instead of showing moiré.
+  return sin(phase)*(1.0-smoothstep(1.2,3.4,fwidth(phase)));
+ }
+ vec2 ridges(vec2 p){
   float r=length(p), a=atan(p.y,p.x);
-  float track=0.50+0.25*sin(r*72.0-a*4.0+time*.28)+0.14*sin(r*128.0+a*8.0-time*.16);
-  float edge=smoothstep(.39,.47,r)*(1.0-smoothstep(.64,1.0,r));
-  float bright=0.75+0.25*smoothstep(-1.0,1.0,p.x);
-  vec3 light=mix(indigo,violet,track);
-  light=mix(light,ice,smoothstep(.62,.84,track)*(1.0-smoothstep(.49,.77,r)));
-  gl_FragColor=vec4(light*bright,edge*(.39+track*.57));
+  float swirl=a+2.6*log(r);
+  float waves=.52+.24*filament(49.0*r+5.0*swirl-time*.87)
+                  +.15*filament(93.0*r-3.0*swirl+time*.63)
+                  +.09*filament(136.0*r+9.0*swirl+time*1.1);
+  float knot=.54+.27*sin(3.0*swirl-time*.64)+.19*sin(9.0*swirl+time*.4);
+  return vec2(waves,knot);
+ }
+ void main(){
+  float r=length(disc);
+  vec2 flow=ridges(disc);
+  float lane=smoothstep(1.11,1.19,r)*(1.0-smoothstep(1.6,2.85,r));
+  float streak=smoothstep(.46,.84,flow.x);
+  float hot=exp(-pow((r-1.25-.018*sin(atan(disc.y,disc.x)*4.0+time*.6))/.114,2.0));
+  // Keep an indigo outer wake and concentrate the brightest strands near the core.
+  vec3 color=mix(vec3(.20,.065,.59),vec3(.73,.34,1.0),.18+streak*.65);
+  color=mix(color,vec3(1.0,.87,.97),hot*streak*.68);
+  float side=.62+.38*smoothstep(-.9,.86,-disc.x/r);
+  float braid=.18+.50*streak+.33*hot;
+  float rim=exp(-pow((r-1.237)/.033,2.0))*side;
+  color=mix(color,vec3(.98,.75,1.0),rim*.65);
+  braid+=rim*.30;
+  gl_FragColor=vec4(color*(.55+.45*side),lane*min(braid,.99)*side*(.64+.36*flow.y));
  }`;
 const haloFragment=`
  varying vec2 coord;
- uniform vec3 color;
- uniform float soft;
+ void main(){
+  vec2 p=(coord-.5)*4.4;
+  float r=length(p);
+  vec2 d=p/max(r,.001);
+  // A thin broken arc above the disk, not a solid ring around a flat ball.
+  float crest=smoothstep(.04,.85,d.y);
+  float tail=smoothstep(.64,.93,-d.x)*smoothstep(-.57,.17,d.y);
+  float trail=exp(-pow((r-1.13)/.039,2.0));
+  float bloom=exp(-pow((r-1.18)/.17,2.0));
+  float inner=exp(-pow((r-1.113)/.013,2.0));
+  float intensity=(crest*.66+tail*.28)*(trail*.63+inner*.37)+bloom*(.13+.19*crest);
+  gl_FragColor=vec4(mix(vec3(.36,.12,.76),vec3(.81,.61,1.0),crest),intensity);
+ }`;
+const pathFragment=`
+ varying vec2 coord;
  void main(){
   vec2 p=(coord-.5)*2.0;
-  float r=length(p*vec2(1.0,.89));
-  float glow=exp(-pow((r-.60)/.014,2.0))*.48+exp(-pow((r-.61)/.067,2.0))*(.10+soft*.09);
-  gl_FragColor=vec4(color,glow*(.48+.45*abs(p.y)));
+  float a=atan(p.y,p.x);
+  float dash=smoothstep(.02,.42,sin(a*42.0));
+  gl_FragColor=vec4(.65,.47,1.0,dash*(.12+.16*smoothstep(-1.0,1.0,p.y)));
  }`;
 const dustVertex=`
  attribute vec3 seed;
  uniform float time;
  varying float brightness;
  void main(){
-  float angle=seed.y+time*(.022+.009/seed.x);
-  vec3 p=vec3(cos(angle)*seed.x,seed.z,sin(angle)*seed.x);
+  float angle=seed.y+time*(.11+.30/(seed.x*seed.x));
+  vec3 p=vec3(cos(angle)*seed.x,seed.z+sin(angle*3.0+seed.x)*.09,sin(angle)*seed.x);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);
-  gl_PointSize=1.15;
-  brightness=.28+(seed.x-1.5)*.09;
+  gl_PointSize=clamp(17.0/gl_Position.w,.95,2.4);
+  brightness=.48-(seed.x-1.35)*.18;
  }`;
-const dustFragment='varying float brightness; uniform vec3 color; void main(){gl_FragColor=vec4(color,brightness);}';
+const dustFragment='varying float brightness; uniform vec3 color; void main(){gl_FragColor=vec4(color,brightness*(1.0-smoothstep(.17,.5,length(gl_PointCoord-.5))));}';
 
 function stars(){
  const width=512,height=256,data=new Uint8Array(width*height*4);
@@ -123,7 +184,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  try{renderer=new WebGLRenderer({canvas,context:gl,antialias:false});}catch{return null;}
  const css=getComputedStyle(canvas);
  const token=(name:string)=>css.getPropertyValue('--orbit-'+name).trim();
- const palette={void:token('void'),core:'#000000',ink:token('scene-ink'),indigo:token('scene-indigo'),violet:token('violet'),ice:token('scene-ice')};
+ const palette={void:token('void')||'#080613',ink:token('scene-ink')||'#19122e',indigo:token('scene-indigo')||'#5148bf',violet:token('violet')||'#9767ff',ice:token('scene-ice')||'#dfcaff'};
  renderer.autoClear=false;
  renderer.info.autoReset=false;
  renderer.debug.onShaderError=()=>{queueMicrotask(()=>{dispose();onLoss();});};
@@ -138,7 +199,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  const lens=new ShaderMaterial({
   vertexShader:flatVertex,fragmentShader:backgroundFragment,depthTest:false,depthWrite:false,
   uniforms:{stars:{value:starMap},lens:{value:new Vector2(.5,.5)},bend:{value:1},aspect:{value:1},
-   ink:{value:new Color(palette.void)},violet:{value:new Color(palette.violet)}},
+   ink:{value:new Color(palette.void).convertLinearToSRGB()},violet:{value:new Color(palette.violet).convertLinearToSRGB()}},
  });
  const screenTexture=new ShaderMaterial({
   vertexShader:flatVertex,depthTest:false,depthWrite:false,uniforms:{image:{value:null}},
@@ -147,17 +208,17 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  background.add(new Mesh(fullscreen,lens));
  composite.add(new Mesh(fullscreen,screenTexture));
  const lensTarget=new WebGLRenderTarget(1,1,{depthBuffer:false});
- const core=new Mesh(new SphereGeometry(1.08,32,24),new MeshBasicMaterial({color:palette.core}));
+ const core=new Mesh(new SphereGeometry(1.08,64,40),new ShaderMaterial({vertexShader:coreVertex,fragmentShader:coreFragment}));
  scene.add(core);
- const disk=new Mesh(new RingGeometry(1.09,2.78,84),new ShaderMaterial({
-  vertexShader:meshVertex,fragmentShader:diskFragment,transparent:true,depthWrite:false,side:DoubleSide,
-  uniforms:{time:{value:0},indigo:{value:new Color(palette.indigo)},violet:{value:new Color(palette.violet)},ice:{value:new Color(palette.ice)}},
+ const disk=new Mesh(new RingGeometry(1.10,2.86,112,20),new ShaderMaterial({
+  vertexShader:diskVertex,fragmentShader:diskFragment,transparent:true,depthWrite:false,side:DoubleSide,
+  uniforms:{time:{value:0}},
  }));
  disk.rotation.x=-Math.PI/2;
+ disk.renderOrder=0;
  scene.add(disk);
- const halo=new Mesh(new PlaneGeometry(3.9,3.9),new ShaderMaterial({
+ const halo=new Mesh(new PlaneGeometry(4.4,4.4),new ShaderMaterial({
   vertexShader:meshVertex,fragmentShader:haloFragment,transparent:true,depthWrite:false,blending:AdditiveBlending,
-  uniforms:{color:{value:new Color(palette.ice)},soft:{value:0}},
  }));
  halo.renderOrder=2;
  scene.add(halo);
@@ -165,9 +226,9 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  const positions=new Float32Array(8000*3);
  const seeds=new Float32Array(8000*3);
  for(let i=0;i<8000;i++){
-  seeds[i*3]=1.45+Math.random()*1.7;
+  seeds[i*3]=1.32+Math.pow(Math.random(),1.7)*1.73;
   seeds[i*3+1]=Math.random()*tau;
-  seeds[i*3+2]=(Math.random()-.5)*.18;
+  seeds[i*3+2]=(Math.random()-.5)*(.16+.21*(seeds[i*3]-1.32));
  }
  dustGeometry.setAttribute('position',new BufferAttribute(positions,3));
  dustGeometry.setAttribute('seed',new BufferAttribute(seeds,3));
@@ -176,7 +237,16 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   uniforms:{time:{value:0},color:{value:new Color(palette.ice)}},
  }));
  dust.frustumCulled=false;
+ dust.renderOrder=1;
  scene.add(dust);
+ const orbitTilt=.19;
+ const path=new Mesh(new RingGeometry(3.60,3.636,144),new ShaderMaterial({
+  vertexShader:meshVertex,fragmentShader:pathFragment,transparent:true,depthWrite:false,side:DoubleSide,
+ }));
+ path.rotation.x=-Math.PI/2-orbitTilt;
+ path.renderOrder=1;
+ path.visible=!hero;
+ scene.add(path);
  const fullMaterials=[new MeshBasicMaterial({color:palette.ink}),new LineBasicMaterial({color:palette.ice})];
  const dimMaterials=[new MeshBasicMaterial({color:palette.void}),new LineBasicMaterial({color:palette.indigo,transparent:true,opacity:.53})];
  const objects=ids.map((id,index)=>{
@@ -188,6 +258,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  });
  const cameraTarget=new Vector3();
  const desiredTarget=new Vector3();
+ const viewAxis=new Vector3();
  const projection=new Vector3();
  const pointing=new Vector2();
  const ray=new Raycaster();
@@ -196,7 +267,8 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  let selected:string|null=null,hovered:string|null=null,gesture=false,expanded=false,visible=true,disposed=false;
  let tier=initialTier(),clock=0,raf=0,last=0,lastFrame=0,resizeNeeded=true,activeUntil=0;
  let performanceSince=0,frameCount=0,frameTime=0,lastTap=0;
- let azimuth=.15,polar=1.04,distance=hero?9.6:11.9,targetAzimuth=azimuth,targetPolar=polar,targetDistance=distance;
+ const initialPolar=1.20;
+ let azimuth=.15,polar=initialPolar,distance=hero?9.6:11.9,targetAzimuth=azimuth,targetPolar=polar,targetDistance=distance;
  let pinch=0,width=1,height=1,hold=0;
  const setHover=(id:string|null)=>{if(id!==hovered){hovered=id;onHover(id);}};
  const wake=(activity=false)=>{
@@ -220,7 +292,11 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   projection.copy(object.position).project(camera);
   marker.style.left=`${(projection.x+1)*50}%`;
   marker.style.top=`${(1-projection.y)*50}%`;
-  marker.style.display=projection.z<1?'block':'none';
+  const onScreen=projection.z<1 && Math.abs(projection.x)<.97 && Math.abs(projection.y)<.95;
+  pointing.set(projection.x,projection.y);
+  ray.setFromCamera(pointing,camera);
+  const eclipsed=onScreen && ray.intersectObject(core,false).some(hit=>hit.distance<camera.position.distanceTo(object.position));
+  marker.style.display=onScreen&&!eclipsed?'block':'none';
  };
  function frame(now:number){
   raf=0;
@@ -231,22 +307,25 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   const elapsed=lastFrame?now-lastFrame:0;
   const delta=Math.min(.1,last?(now-last)/1000:1/30);
   lastFrame=now;last=now;clock+=delta;
-  if((engaged||hero)&&tier>1&&elapsed>0){
+  if(tier>1&&elapsed>0){
    performanceSince ||= now;frameCount++;frameTime+=elapsed;
    if(now-performanceSince>=2000){
-    if(frameTime/frameCount>25){tier--;resizeNeeded=true;}
+    if(frameTime/frameCount>(engaged?25:44)){tier--;resizeNeeded=true;}
     performanceSince=0;frameCount=0;frameTime=0;
    }
-  }else if(!engaged){performanceSince=0;frameCount=0;frameTime=0;}
+  }else{performanceSince=0;frameCount=0;frameTime=0;}
   const desiredDpr=Math.min(devicePixelRatio||1,[1,1,1.5,2][tier],engaged?1.35:2);
   if(resizeNeeded||Math.abs(renderer.getPixelRatio()-desiredDpr)>.01)resize();
   disk.material.uniforms.time.value=clock;
   dust.material.uniforms.time.value=clock;
-  dust.visible=tier>1;dustGeometry.setDrawRange(0,hero?1000:tier===3?8000:2000);
-  halo.material.uniforms.soft.value=tier===3?1:0;
+  dustGeometry.setDrawRange(0,tier===1?380:hero?1150:tier===3?3500:1350);
   objects.forEach((object,index)=>{
    const angle=index*tau/objects.length+clock*tau/(108+index*12);
-   object.position.set(Math.sin(angle)*(3.56+(index%2)*.26),Math.sin(angle*2+index)*.31,Math.cos(angle)*(3.56+(index%2)*.26));
+   const orbitRadius=3.62+(index%2)*.15;
+   const orbitDepth=Math.cos(angle)*orbitRadius;
+   object.position.set(Math.sin(angle)*orbitRadius,
+    orbitDepth*Math.sin(orbitTilt)+Math.sin(angle*2+index)*.10,
+    orbitDepth*Math.cos(orbitTilt));
    object.rotation.y=angle+.25;object.rotation.x=Math.sin(angle)*.19;
   });
   const focus=objects.find(object=>object.userData.service===selected&&object.visible);
@@ -260,6 +339,8 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   const radius=distance*fit;
   camera.position.set(cameraTarget.x+radius*Math.sin(polar)*Math.sin(azimuth),
    cameraTarget.y+radius*Math.cos(polar),cameraTarget.z+radius*Math.sin(polar)*Math.cos(azimuth));
+  viewAxis.copy(camera.position).sub(cameraTarget).normalize();
+  camera.up.set(0,1,0).applyAxisAngle(viewAxis,-.15);
   camera.lookAt(cameraTarget);camera.updateMatrixWorld();
   halo.quaternion.copy(camera.quaternion);
   projection.set(0,0,0).project(camera);
@@ -279,7 +360,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   if(mark)center(mark);else marker.style.display='none';
   wake();
  }
- const reset=()=>{targetAzimuth=.15;targetPolar=1.04;targetDistance=11.9;wake(true);};
+ const reset=()=>{targetAzimuth=.15;targetPolar=initialPolar;targetDistance=11.9;wake(true);};
  const pick=(event:PointerEvent)=>{
   const box=canvas.getBoundingClientRect();
   pointing.set((event.clientX-box.left)/box.width*2-1,1-(event.clientY-box.top)/box.height*2);
@@ -358,7 +439,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   canvas.removeEventListener('pointerleave',leave);canvas.removeEventListener('wheel',wheel);
   canvas.removeEventListener('webglcontextlost',contextLost);
   scene.traverse(object=>{if(object instanceof Mesh||object instanceof LineSegments||object instanceof Points)object.geometry.dispose();});
-  [core.material,disk.material,halo.material,dust.material,lens,screenTexture,...fullMaterials,...dimMaterials].forEach(material=>material.dispose());
+  [core.material,disk.material,halo.material,dust.material,path.material,lens,screenTexture,...fullMaterials,...dimMaterials].forEach(material=>material.dispose());
   fullscreen.dispose();lensTarget.dispose();starMap.dispose();renderer.dispose();marker.style.display='none';
  }
  wake();
@@ -367,7 +448,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   heroProgress(value){
    if(!hero)return;
    const phase=MathUtils.clamp(value,0,1);
-   targetAzimuth=.15+phase*.48;targetPolar=1.04-phase*.23;targetDistance=9.6+phase*.9;
+   targetAzimuth=.15+phase*.48;targetPolar=initialPolar-phase*.30;targetDistance=9.6+phase*.9;
    objects.forEach((object,index)=>{object.visible=phase>.48&&index<3;});
    wake();
   },
