@@ -13,3 +13,6 @@
  --orbit-scene-indigo: #5b4bdb;
  --orbit-scene-ice: #dcd6ff;
 }
+
+/* Plasma-only warm highlight; K9 controls retain the locked violet palette. */
+.orbit-page,.horizon-web { --orbit-scene-ember:#ffd5a3; }
