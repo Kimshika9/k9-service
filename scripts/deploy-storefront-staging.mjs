@@ -32,7 +32,7 @@ for(const file of ['0006_pretty_vengeance.sql','0007_ready_made_products.sql']) 
  }
 }
 const config = {
- name, account_id:accountId, main:'index.js', compatibility_date:'2026-05-15',
+ name, account_id:accountId, main:'storefront-preview.js', compatibility_date:'2026-05-15',
  compatibility_flags:['nodejs_compat'], no_bundle:true,
  rules:[{type:'ESModule',globs:['**/*.js','**/*.mjs']}],
  assets:{directory:'../client'}, workers_dev:true, preview_urls:false,
@@ -41,6 +41,18 @@ const config = {
 };
 const p = path.resolve('dist/server/wrangler.staging.json');
 await fs.access(path.resolve('dist/server/index.js'));
+await fs.writeFile(path.resolve('dist/server/storefront-preview.js'),`
+import app from './index.js';
+export default {
+ async fetch(request,env,ctx) {
+  const noIndex = {"x-robots-tag":"noindex, nofollow"};
+  if (!['GET','HEAD'].includes(request.method)) return Response.json({error:'This staging preview does not accept submissions or payments.'},{status:405,headers:{...noIndex,allow:'GET, HEAD'}});
+  const response=await app.fetch(request,env,ctx);
+  const headers=new Headers(response.headers);
+  headers.set("x-robots-tag","noindex, nofollow");
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+ }
+};`);
 await fs.writeFile(p,JSON.stringify(config,null,2));
 for (const args of [
  ['deploy','--config',p],
@@ -49,12 +61,20 @@ for (const args of [
  if (result.error || result.status!==0) throw new Error('Isolated Wrangler staging command failed.');
 }
 for (const route of ['/', '/api/products', '/owner']) {
- const res = await fetch(host + route,{signal:AbortSignal.timeout(25000)});
+ let res;
+ for(let attempt=0;attempt<12;attempt++) {
+  try {res=await fetch(host + route,{signal:AbortSignal.timeout(10000)});} catch {res=undefined;}
+  if(res?.ok || (res && ![404,502,503,504].includes(res.status))) break;
+  if(attempt<11) await new Promise(resolve=>setTimeout(resolve,3000));
+ }
+ if(!res) throw new Error('Could not reach the staging rollout.');
  const body = await res.text();
  if (!res.ok || (route==='/'&&!body.includes('/products')) || (route==='/api/products'&&!res.headers.get('content-type')?.includes('application/json'))) {
   throw new Error('Staging verification failed for '+route+' (HTTP '+res.status+').');
  }
 }
+const write = await fetch(host + '/api/inquiries',{method:'POST',signal:AbortSignal.timeout(15000)});
+if(write.status!==405 || !write.headers.get('x-robots-tag')?.includes('noindex')) throw new Error('Staging must stay read-only and unindexed.');
 const health = await fetch(host + '/api/health',{signal:AbortSignal.timeout(25000)});
 const state = await health.json();
 if (state.checks?.database!==true || state.checks?.catalog!==true || state.checks?.botToken!==false) {
