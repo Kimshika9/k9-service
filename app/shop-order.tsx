@@ -41,6 +41,14 @@ export default function ShopOrder({ service, initialPackage, user, lang, api, bo
   const [result, setResult] = useState<{ id: string; inquiry: boolean }>();
   const [copied, setCopied] = useState('');
   const [data, setData] = useState({ customer: user?.name ?? '', contact: user?.contact ?? '', method: 'Telegram', details: '', budget: '', deadline: '', reference: '' });
+  const stepLabel = useRef<HTMLSpanElement>(null);
+  const successTitle = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
+  useEffect(() => {
+    if (result) { successTitle.current?.focus(); return; }
+    if (previousStep.current !== step) stepLabel.current?.focus();
+    previousStep.current = step;
+  }, [step, result]);
   const requestId = useRef<string | null>(null);
   const submitLock = useRef(false);
   useEffect(() => {
@@ -92,7 +100,7 @@ export default function ShopOrder({ service, initialPackage, user, lang, api, bo
   return <Modal title={service.name} onClose={onClose}>
     <div className="shop-order" lang={lang === 'MM' ? 'my' : 'en'}>
       {result ? <section className="shop-order-success">
-        <Check size={32}/><h3>{words.success}</h3><p>{result.inquiry ? words.inquirySaved : words.orderSaved}</p>
+        <Check size={32}/><h3 ref={successTitle} tabIndex={-1}>{words.success}</h3><p>{result.inquiry ? words.inquirySaved : words.orderSaved}</p>
         <code className="shop-reference">{result.id}</code>
         <div className="shop-actions">
           {!result.inquiry && <button type="button" className="shop-primary" onClick={onDone}><span>{words.orders}<ArrowRight size={16}/></span></button>}
@@ -105,7 +113,7 @@ export default function ShopOrder({ service, initialPackage, user, lang, api, bo
         </div>
         {copied && <p role="status">{copied}</p>}
       </section> : <form onSubmit={submit}>
-        <div className="shop-step"><span aria-live="polite">{step} / 2 · {step === 1 ? words.brief : words.review}</span>
+        <div className="shop-step"><span ref={stepLabel} tabIndex={-1}>{step} / 2 · {step === 1 ? words.brief : words.review}</span>
           <button type="button" className="shop-secondary" onClick={() => onLanguage(lang === 'MM' ? 'EN' : 'MM')}>{lang === 'MM' ? 'English' : 'မြန်မာ'}</button>
         </div>
         {step === 1 ? <>
@@ -116,7 +124,7 @@ export default function ShopOrder({ service, initialPackage, user, lang, api, bo
               {offers.map(offer => <option key={offer.id} value={offer.id}>{labelFor(offer.content.title, lang)} · {offer.amount == null ? words.quote : money(offer.amount)}</option>)}
             </select>
           </label>}
-          {offerError && <p role="alert">{words.priceError} <button type="button" onClick={refreshPrices}>{words.reload}</button></p>}
+          {offerError && <p role="alert">{words.priceError} <button className="shop-secondary" type="button" onClick={refreshPrices}>{words.reload}</button></p>}
           {selected && <>
             <p>{labelFor(selected.content.description, lang)}</p>
             <fieldset className="shop-addons"><legend>{words.addOns}</legend>
@@ -154,10 +162,10 @@ export default function ShopOrder({ service, initialPackage, user, lang, api, bo
             <p>{data.details}</p>{data.reference && <p>{data.reference}</p>}
           </div>
           <p className="notice">{words.payment}</p>
-          {!user && <p><Link href="/api/auth/login" target="_top" prefetch={false}>{words.telegram}</Link></p>}
+          {!user && <p><Link className="shop-secondary" href="/api/auth/login" target="_top" prefetch={false}>{words.telegram}</Link></p>}
         </>}
-        {err && <div className="notice error" role="alert">{err} {packageId && <button type="button" onClick={refreshPrices}>{words.reload}</button>}</div>}
-        <div className="shop-actions">
+        {err && <div className="notice error" role="alert">{err} {packageId && <button className="shop-secondary" type="button" onClick={refreshPrices}>{words.reload}</button>}</div>}
+        <div className="shop-actions shop-order-actions">
           {step === 2 && <button type="button" className="shop-secondary" onClick={() => setStep(1)} disabled={busy}><ArrowLeft size={16}/>{words.back}</button>}
           <button type="submit" className="shop-primary" disabled={busy || Boolean(packageId && !selected)}><span>
             {busy ? words.sending : step === 1 ? words.review : user ? words.sendOrder : words.sendInquiry}

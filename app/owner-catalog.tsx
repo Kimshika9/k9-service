@@ -105,7 +105,7 @@ export default function OwnerCatalog({ api, services }: { api: Api; services: Se
           <p>{new Date(item.createdAt).toLocaleString()} · {item.method}: {item.contact}</p>
           <p className="shop-owner-brief">{item.brief}</p>
           {item.deadline && <p>Requested by {item.deadline}</p>}
-          {item.reference && <a href={item.reference} target="_blank" rel="noreferrer">Open reference ↗</a>}
+          {item.reference && <a className="shop-secondary" href={item.reference} target="_blank" rel="noreferrer">Open reference ↗</a>}
           {item.snapshot && <PriceSummary snapshot={JSON.parse(item.snapshot) as PackageSnapshot} lang="EN"/>}
           <div className="shop-actions"><button type="button" className="shop-secondary" disabled={busy} onClick={() => void update({ kind: 'inquiry', id: item.id, state: item.state === 'new' ? 'reviewed' : 'new' }, 'Inquiry updated.')}>{item.state === 'new' ? 'Mark reviewed' : 'Mark new'}</button></div>
         </details>)}

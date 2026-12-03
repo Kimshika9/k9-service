@@ -1,5 +1,6 @@
 const en = {
   home: 'Home', services: 'Services', packages: 'Packages', contact: 'Contact', orders: 'My orders',
+  howItWorks: 'How it works', owner: 'Owner login', menu: 'Menu', closeMenu: 'Close menu', languageSwitch: 'Switch language', productsAction: 'Browse products',
   hero: 'Build what you have in mind.', intro: 'Telegram bots, Mini Apps, websites and creative services built around your idea.',
   browse: 'Choose a service', orbit: 'Explore in 3D', pause: 'Pause hero motion', play: 'Play hero motion',
   browseProducts: 'Ready-made products', orderPaths: 'Ways to order',
@@ -26,6 +27,7 @@ const en = {
 // New Burmese strings need native review before launch.
 const my: typeof en = {
   home: 'ပင်မ', services: 'ဝန်ဆောင်မှုများ', packages: 'ပက်ကေ့ချ်များ', contact: 'ဆက်သွယ်ရန်', orders: 'အော်ဒါများ',
+  howItWorks: 'လုပ်ဆောင်ပုံ', owner: 'Owner ဝင်ရန်', menu: 'မီနူး', closeMenu: 'မီနူးပိတ်ရန်', languageSwitch: 'ဘာသာစကား ပြောင်းရန်', productsAction: 'ပစ္စည်းများ ကြည့်ရန်',
   hero: 'စိတ်ကူးကို အသက်သွင်းမယ်။', intro: 'ကိုယ်လိုချင်တဲ့ Telegram Bot၊ Mini App၊ Website နဲ့ ဖန်တီးမှုအလုပ်တွေကို အပ်နှံနိုင်ပါတယ်။',
   browse: 'ဝန်ဆောင်မှုရွေးရန်', orbit: '3D နဲ့ကြည့်ရန်', pause: 'လှုပ်ရှားမှု ရပ်ရန်', play: 'လှုပ်ရှားမှု ဖွင့်ရန်',
   browseProducts: 'အသင့်သုံးပစ္စည်းများ', orderPaths: 'မှာယူနိုင်တဲ့ နည်းလမ်းများ',

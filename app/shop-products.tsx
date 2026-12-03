@@ -53,7 +53,7 @@ export default function ShopProducts({ api, user, authReady, lang, selectedId, p
       <h1 id="shop-products-title">{copy.ready}</h1><p>{copy.subtitle}</p>
       {!user&&authReady&&<a href="/api/auth/login?mini=products" target="_top" className="shop-secondary">{miniEntryCopy[lang].open}<ArrowRight size={17}/></a>}
     </div>
-    {error && <Notice error>{error} <button type="button" onClick={() => setReload(value => value + 1)}>{copy.retry}</button></Notice>}
+    {error && <Notice error>{error} <button className="shop-secondary" type="button" onClick={() => setReload(value => value + 1)}>{copy.retry}</button></Notice>}
     {!products && !error && <p role="status">{copy.busy}</p>}
     {products?.length === 0 && <p>{copy.empty}</p>}
     {user && authReady && !paymentEnabled && !!products?.length && <Notice>{copy.unavailable}</Notice>}
@@ -61,10 +61,10 @@ export default function ShopProducts({ api, user, authReady, lang, selectedId, p
       {ordered?.map(product => <article key={product.id} className="shop-service">
         <div className="shop-service-top"><BookOpen size={22}/><strong>{money(product.price)}</strong></div>
         <h2>{product.title}</h2><p>{product.description}</p>
-        {user ? <button type="button" disabled={!authReady || !paymentEnabled || Boolean(busy)} onClick={() => void checkout(product)}
+        {user ? <button className="shop-secondary shop-card-action" type="button" disabled={!authReady || !paymentEnabled || Boolean(busy)} onClick={() => void checkout(product)}
           aria-label={copy.buy + ' — ' + product.title}>{busy === product.id ? copy.checkingOut : copy.buy}<ArrowRight size={18}/></button>
-          : authReady ? <a href={'/api/auth/login?product=' + encodeURIComponent(product.id)} target="_top"
-            aria-label={copy.continue + ' — ' + product.title}>{copy.buy}<ArrowRight size={18}/></a> : <p>{copy.busy}</p>}
+          : authReady ? <a className="shop-secondary shop-card-action" href={'/api/auth/login?product=' + encodeURIComponent(product.id)} target="_top"
+            aria-label={copy.continue + ' — ' + product.title}>{copy.continue}<ArrowRight size={18}/></a> : <p>{copy.busy}</p>}
       </article>)}
     </div>
   </section>;
@@ -96,7 +96,7 @@ export function PurchasedProduct({ order, api, lang }: {order: Order; api: Api; 
   }
   return <section className="delivery-box">
     <h3>{copy.available}</h3>
-    {error && <Notice error>{error} <button type="button" onClick={() => setReload(value => value + 1)}>{copy.retry}</button></Notice>}
+    {error && <Notice error>{error} <button className="shop-secondary" type="button" onClick={() => setReload(value => value + 1)}>{copy.retry}</button></Notice>}
     {!delivery && !error && <p role="status">{copy.busy}</p>}
     {delivery?.type === 'text' && <>
       <pre className="shop-product-content">{delivery.value}</pre>
