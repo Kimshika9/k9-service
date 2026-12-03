@@ -110,7 +110,7 @@ export default function Orbit(){
  }
  return <main className="orbit-page" lang={language==='MM'?'my':'en'}>
   <header className="orbit-bar orbit-wrap">
-   <Link href="/" className="orbit-brand" prefetch={false}><ArrowLeft size={19}/><Image src="/brand/k9-mark.png" alt="" width={36} height={36} unoptimized/>{words.home}</Link>
+   <Link href="/" className="orbit-brand shop-secondary" prefetch={false}><ArrowLeft size={19}/><Image src="/brand/k9-mark.png" alt="" width={36} height={36} unoptimized/>{words.home}</Link>
    <div className="orbit-languages" aria-label={words.language}>
     {(['EN','MM'] as const).map(lang=><button key={lang} lang={lang==='MM'?'my':'en'} type="button" aria-pressed={language===lang}
       onClick={()=>{setLanguage(lang);try{localStorage.setItem('k9-language',lang);}catch{}}}>{lang==='EN'?'English':'မြန်မာ'}</button>)}

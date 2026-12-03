@@ -35,7 +35,7 @@ export default function ShopBrowse({ mode, services, packages, failed }: {
     <div className="shop-browse-heading"><h1>{words[mode]}</h1><p>{mode === 'services' ? words.intro : words.packageIntro}</p>
       <a href={mode === 'services' ? '/packages' : '/services'} className="shop-secondary">{mode === 'services' ? words.packages : words.services}<ArrowRight size={16}/></a>
     </div>
-    {failed && <p role="alert">{words.priceError} <a href={mode === 'services' ? '/services' : '/packages'}>{words.reload}</a></p>}
+    {failed && <p role="alert">{words.priceError} <a className="shop-secondary" href={mode === 'services' ? '/services' : '/packages'}>{words.reload}</a></p>}
     {mode === 'services' ? <ServiceGrid services={services} lang={lang}/> : <>
       <label className="field shop-filter">{words.services}
         <select value={filter} onChange={event => setFilter(event.target.value)}><option value="">{words.all}</option>
@@ -54,7 +54,7 @@ export default function ShopBrowse({ mode, services, packages, failed }: {
           <h2>{labelFor(item.content.title, lang)}</h2><p>{labelFor(item.content.description, lang)}</p>
           {labelFor(item.content.details, lang) && <p>{labelFor(item.content.details, lang)}</p>}
           <dl>{fields.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-          <a href={'/?order=' + encodeURIComponent(item.serviceId) + '&package=' + encodeURIComponent(item.id)}>{words.configure}<ArrowRight size={17}/></a>
+          <a className="shop-secondary shop-card-action" href={'/?order=' + encodeURIComponent(item.serviceId) + '&package=' + encodeURIComponent(item.id)}>{words.configure}<ArrowRight size={17}/></a>
         </article>;
       })}</div>}
     </>}
