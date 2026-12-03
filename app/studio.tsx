@@ -9,6 +9,7 @@ import ShopProducts from './shop-products';
 import {productCopy} from '../lib/i18n/products';
 import {miniEntryCopy} from '../lib/i18n/mini-entry';
 import {productIdPattern} from '../lib/product-types';
+import {boosterName} from '../lib/booster-model';
 import {shop,siteName} from '../lib/i18n/shop';
 import MiniOrder from './mini-order/mini-order';
 import {getMiniHost,type MiniHost} from './mini-order/telegram';
@@ -81,6 +82,7 @@ export default function K9App({initialView='home'}:{initialView?:'home'|'product
      <nav className="desktop-nav" aria-label="Main navigation">
        {nav.filter(n=>n.id!=='profile').map(n=><button type="button" className="shop-touch" key={n.id} aria-current={view===n.id?'page':undefined} onClick={()=>go(n.id as View)}>{n.label}</button>)}
        <a className="shop-touch" href="/packages">{words.packages}</a>
+       <a className="shop-touch" href="/booster">{boosterName}</a>
        {!miniHost&&<a className="shop-touch" href={processLink}>{words.howItWorks}</a>}
      </nav>
      <div className="header-actions">
@@ -92,6 +94,7 @@ export default function K9App({initialView='home'}:{initialView?:'home'|'product
    <nav id="k9-mobile-menu" className="mobile-menu" hidden={!mobileMenu} aria-label={words.menu}>
      {nav.map(n=><button type="button" className="shop-touch" key={n.id} aria-current={view===n.id?'page':undefined} onClick={()=>go(n.id as View)}><n.icon size={18} aria-hidden="true"/>{n.label}<ChevronRight size={16} aria-hidden="true"/></button>)}
      <a className="shop-touch" href="/packages"><Package size={18} aria-hidden="true"/>{words.packages}<ArrowUpRight size={16} aria-hidden="true"/></a>
+     <a className="shop-touch" href="/booster"><Sparkles size={18} aria-hidden="true"/>{boosterName}<ArrowUpRight size={16} aria-hidden="true"/></a>
      {!miniHost&&<><a className="shop-touch" href="/orbit"><Globe size={18} aria-hidden="true"/>{words.orbit}<ArrowUpRight size={16} aria-hidden="true"/></a>
        <a className="shop-touch" href={processLink} onClick={()=>setMobileMenu(false)}><BookOpen size={18} aria-hidden="true"/>{words.howItWorks}<ChevronRight size={16} aria-hidden="true"/></a></>}
    </nav>

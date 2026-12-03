@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { normalizeBoostService,boostPrice,boostTarget,boostSnapshot } from '../lib/booster-model.ts';
+import { boostCall,loadBoostServices,BoostProviderError } from '../lib/booster-provider.ts';
+
+const raw={service:319,type:'Default',name:'Telegram Public Channel Members',category:'Telegram Members',min:10,max:100000,rate:'6700.00'};
+const s=normalizeBoostService(raw);
+assert.ok(s);
+assert.deepEqual(boostPrice(s,10),{cost:67,markup:100,total:167});
+assert.deepEqual(boostPrice(s,500),{cost:3350,markup:200,total:3550});
+assert.deepEqual(boostPrice(s,1000),{cost:6700,markup:300,total:7000});
+assert.equal(boostPrice(s,9),null);
+assert.equal(boostPrice(s,100001),null);
+assert.equal(boostPrice(s,10.1),null);
+const precise=normalizeBoostService({...raw,rate:'2708.935500'});
+assert.deepEqual(boostPrice(precise,10),{cost:28,markup:100,total:128});
+assert.equal(normalizeBoostService({...raw,name:'Telegram Account',category:'Telegram Accounts'}),null);
+assert.equal(normalizeBoostService({...raw,category:'Telegram private channel'}),null);
+assert.equal(normalizeBoostService({...raw,type:'Package'}),null);
+assert.equal(normalizeBoostService({...raw,min:1,max:1}),null);
+assert.equal(normalizeBoostService({...raw,rate:'NaN'}),null);
+assert.equal(boostSnapshot('{}'),null);
+assert.equal(boostTarget('https://t.me/public_channel/19#fragment','Telegram'),'https://t.me/public_channel/19');
+assert.equal(boostTarget('https://t.me/+abcdef','Telegram'),null);
+assert.equal(boostTarget('https://t.me.example.net/public','Telegram'),null);
+assert.equal(boostTarget('https://t.me@company.net/public','Telegram'),null);
+assert.equal(boostTarget('https://t.me/public','TikTok'),null);
+assert.equal(boostTarget('https://www.facebook.com/login.php','Facebook'),null);
+assert.equal(boostTarget('http://t.me/public','Telegram'),null);
+
+const seen=[];
+const fake=async (url,init)=>{
+ assert.equal(url,'https://socialboostmm.com/api/v2');
+ assert.equal(init.method,'POST');
+ assert.equal(init.redirect,'manual');
+ assert.equal(new URLSearchParams(init.body).get('key'),'synthetic-key-only');
+ const action=new URLSearchParams(init.body).get('action');
+ seen.push(action);
+ assert.ok(action==='balance'||action==='services');
+ return Response.json(action==='balance'?{balance:'0',currency:'MMK'}:[raw,raw,{...raw,type:'Package'}]);
+};
+assert.deepEqual(await loadBoostServices('synthetic-key-only',fake),[s]);
+assert.deepEqual(seen.sort(),['balance','services']);
+await assert.rejects(()=>loadBoostServices('fake',async(_u,init)=>Response.json(new URLSearchParams(init.body).get('action')==='balance'?{currency:'USD',balance:'20'}:[raw])),/MMK/);
+await assert.rejects(()=>boostCall('synthetic-key-only','status',{},async()=>new Response('error',{status:503})),BoostProviderError);
+await assert.rejects(()=>boostCall('synthetic-key-only','balance',{},async()=>new Response(null,{status:307,headers:{location:'https://other.invalid'}})),BoostProviderError);
+console.log('Booster pricing, catalog safety filters, URL validation and provider wire format passed.');

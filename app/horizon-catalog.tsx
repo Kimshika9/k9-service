@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, Box, Bot, Clapperboard, Globe, Smartphone, Sp
 import { defaultServices, money, type Service } from '../lib/catalog';
 import { miniEntryCopy } from '../lib/i18n/mini-entry';
 import { shop, tagline, type ShopLocale } from '../lib/i18n/shop';
+import {boosterName} from '../lib/booster-model';
 import { serviceCopy } from './orbit/my';
 import HeroScene from './hero-scene';
 
@@ -49,6 +50,7 @@ export default function HorizonCatalog({ services, lang, error, onRetry, onOrder
         <div className="shop-hero-links">
           <a className="shop-secondary" href="/api/auth/login?mini=shop" target="_top"><Smartphone size={17} aria-hidden="true"/>{miniEntryCopy[lang].open}</a>
           <a className="shop-secondary" href="/orbit">{words.orbit}<ArrowUpRight size={16} aria-hidden="true"/></a>
+          <a className="shop-secondary" href="/booster">{boosterName}<ArrowUpRight size={16} aria-hidden="true"/></a>
         </div>
       </div>
       <HeroScene pause={words.pause} play={words.play}/>
