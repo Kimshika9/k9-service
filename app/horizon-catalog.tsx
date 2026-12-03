@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Box, Bot, Clapperboard, Globe, Smartphone, Sparkles } from 'lucide-react';
 import { defaultServices, money, type Service } from '../lib/catalog';
 import { miniEntryCopy } from '../lib/i18n/mini-entry';
@@ -37,26 +36,34 @@ export default function HorizonCatalog({ services, lang, error, onRetry, onOrder
  services: Service[]; lang: ShopLocale; error: string; onRetry: () => void; onOrder: (service: Service) => void;
 }) {
   const words = shop[lang];
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
   return <div className="shop-front horizon-web" lang={lang === 'MM' ? 'my' : 'en'}>
     <section className="shop-hero shop-width" aria-labelledby="horizon-title">
       <div className="shop-hero-copy">
         <p className="shop-tagline">{tagline}</p>
         <h1 id="horizon-title">{words.hero}</h1>
         <p className="shop-lead">{words.intro}</p>
-        <div className="shop-actions">
-          <a href="#horizon-services" className="shop-primary" onPointerMove={event => {
-            if (event.pointerType !== 'mouse' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-            const box = event.currentTarget.getBoundingClientRect();
-            setOffset({ x: 4 * (2 * (event.clientX - box.x) / box.width - 1), y: 3 * (2 * (event.clientY - box.y) / box.height - 1) });
-          }} onPointerLeave={() => setOffset({ x: 0, y: 0 })}>
-            <span style={{ translate: `${offset.x}px ${offset.y}px` }}>{words.browse}<ArrowRight size={19}/></span>
-          </a>
-          <a className="shop-secondary" href="/orbit">{words.orbit}<ArrowUpRight size={17}/></a>
-          <a className="shop-secondary" href="/api/auth/login?mini=shop" target="_top">{miniEntryCopy[lang].open}<ArrowUpRight size={17}/></a>
+        <div className="shop-actions shop-hero-actions">
+          <a href="#horizon-services" className="shop-primary"><span>{words.browse}<ArrowRight size={19} aria-hidden="true"/></span></a>
+          <a className="shop-secondary" href="/products"><Box size={18} aria-hidden="true"/>{words.browseProducts}</a>
+        </div>
+        <div className="shop-hero-links">
+          <a href="/api/auth/login?mini=shop" target="_top"><Smartphone size={17} aria-hidden="true"/>{miniEntryCopy[lang].open}</a>
+          <a href="/orbit">{words.orbit}<ArrowUpRight size={16} aria-hidden="true"/></a>
         </div>
       </div>
       <HeroScene pause={words.pause} play={words.play}/>
+    </section>
+    <section className="shop-width shop-paths" aria-label={words.orderPaths}>
+      <div>
+        <span className="shop-path-icon"><Bot size={20} aria-hidden="true"/></span>
+        <div><h2>{words.services}</h2><p>{words.servicePath}</p></div>
+        <a href="#horizon-services" className="shop-path-link" aria-label={words.browse}><ArrowRight size={20} aria-hidden="true"/></a>
+      </div>
+      <div>
+        <span className="shop-path-icon"><Box size={20} aria-hidden="true"/></span>
+        <div><h2>{words.browseProducts}</h2><p>{words.productPath}</p></div>
+        <a href="/products" className="shop-path-link" aria-label={words.browseProducts}><ArrowRight size={20} aria-hidden="true"/></a>
+      </div>
     </section>
     <section className="shop-section shop-width" id="horizon-services">
       <div className="shop-section-head"><h2>{words.services}</h2><a className="shop-secondary" href="/services">{words.all}<ArrowUpRight size={16}/></a></div>

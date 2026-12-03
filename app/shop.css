@@ -155,3 +155,29 @@
   .owner-site-header .shop-secondary {min-height:48px; gap:4px;}
   .mini-shop-entry {padding-inline:16px;}
 }
+
+/* Home keeps the artwork, without making the two customer journeys compete with it. */
+.shop-hero-actions :is(.shop-primary,.shop-secondary) {min-height:56px; font-size:15px;}
+.shop-hero-actions svg, .shop-hero-links svg {flex-shrink:0;}
+.shop-hero-links {display:flex; align-items:center; flex-wrap:wrap; gap:4px 18px; margin-top:10px;}
+.shop-hero-links a {display:inline-flex; align-items:center; gap:8px; min-height:48px; color:var(--shop-focus); font-size:14px; text-decoration:underline; text-underline-offset:4px;}
+.shop-paths {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-block:0 14px;}
+.shop-paths > div {display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:14px; padding:18px; border:1px solid var(--shop-edge); border-radius:16px; background:var(--shop-panel);}
+.shop-path-icon,.shop-path-link {display:grid; place-items:center; border-radius:10px; color:var(--shop-focus);}
+.shop-path-icon {width:40px; height:40px; background:var(--shop-raised);}
+.shop-path-link {width:48px; min-height:48px; border:1px solid var(--shop-edge);}
+.shop-path-link:hover {border-color:var(--shop-primary); background:var(--shop-raised);}
+.shop-paths h2 {font-size:18px; line-height:1.5; margin:0;}
+.shop-paths p {color:var(--shop-muted); font-size:16px; line-height:1.65; margin:4px 0 0; overflow-wrap:anywhere;}
+.shop-paths:lang(my) p, .shop-lead:lang(my) {font-size:18px; line-height:1.8;}
+@media(max-width:640px) {
+  .shop-hero .shop-scene {height:clamp(146px,48vw,212px);}
+  .shop-hero h1 {font-size:clamp(36px,10vw,46px);}
+  .shop-hero-actions {display:grid; grid-template-columns:repeat(2,minmax(0,1fr));}
+  .shop-hero-actions :is(.shop-primary,.shop-secondary) {padding-inline:8px; text-align:center;}
+  .shop-paths {grid-template-columns:1fr;}
+  .shop-paths > div {gap:10px; padding:14px;}
+}
+@media(max-width:360px) {
+  .shop-hero-actions {grid-template-columns:1fr;}
+}
