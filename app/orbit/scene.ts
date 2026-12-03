@@ -32,7 +32,7 @@ const backgroundFragment=`
   gl_FragColor=vec4(ink+violet*(.065*haze+.055*nebula+pow(star,1.5)*.75),1.0);
  }`;
 // The inner shadow is a depth-writing sphere; the plasma is a separate,
- // slightly warped 3D annulus. Its near side crosses *in front* of the shadow.
+// slightly warped 3D annulus. Its near side crosses *in front* of the shadow.
 const coreVertex=`
  varying vec3 viewNormal, viewRay;
  void main(){
@@ -62,12 +62,16 @@ const diskVertex=`
 const diskFragment=`
  varying vec2 disc;
  uniform float time;
+ float filament(float phase){
+  // Suppress subpixel strands on phone screens instead of showing moiré.
+  return sin(phase)*(1.0-smoothstep(1.2,3.4,fwidth(phase)));
+ }
  vec2 ridges(vec2 p){
   float r=length(p), a=atan(p.y,p.x);
   float swirl=a+2.6*log(r);
-  float waves=.52+.24*sin(88.0*r+5.0*swirl-time*.87)
-                  +.15*sin(159.0*r-3.0*swirl+time*.63)
-                  +.09*sin(203.0*r+11.0*swirl+time*1.1);
+  float waves=.52+.24*filament(49.0*r+5.0*swirl-time*.87)
+                  +.15*filament(93.0*r-3.0*swirl+time*.63)
+                  +.09*filament(136.0*r+9.0*swirl+time*1.1);
   float knot=.54+.27*sin(3.0*swirl-time*.64)+.19*sin(9.0*swirl+time*.4);
   return vec2(waves,knot);
  }
@@ -81,8 +85,11 @@ const diskFragment=`
   vec3 color=mix(vec3(.20,.065,.59),vec3(.73,.34,1.0),.18+streak*.65);
   color=mix(color,vec3(1.0,.87,.97),hot*streak*.68);
   float side=.62+.38*smoothstep(-.9,.86,-disc.x/r);
-  float braid=.17+.50*streak+.30*hot;
-  gl_FragColor=vec4(color*(.55+.45*side),lane*braid*side*(.58+.42*flow.y));
+  float braid=.18+.50*streak+.33*hot;
+  float rim=exp(-pow((r-1.237)/.033,2.0))*side;
+  color=mix(color,vec3(.98,.75,1.0),rim*.65);
+  braid+=rim*.30;
+  gl_FragColor=vec4(color*(.55+.45*side),lane*min(braid,.99)*side*(.64+.36*flow.y));
  }`;
 const haloFragment=`
  varying vec2 coord;
