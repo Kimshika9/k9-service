@@ -22,6 +22,7 @@ export default function Orbit(){
  const [visual,setVisual]=useState<'loading'|'ready'|'still'|'motion'>('loading');
  const [catalog,setCatalog]=useState<'loading'|'ready'|'error'>('loading');
  const [reload,setReload]=useState(0);
+ const stage=useRef<HTMLDivElement>(null);
  const canvas=useRef<HTMLCanvasElement>(null);
  const scene=useRef<OrbitControls|null>(null);
  const expandButton=useRef<HTMLButtonElement>(null);
@@ -87,7 +88,15 @@ export default function Orbit(){
   closeButton.current?.focus();
   const overflow=document.body.style.overflow;
   document.body.style.overflow='hidden';
-  return ()=>{document.body.style.overflow=overflow;};
+  // A drag can move focus to the body. Escape and Tab must still work.
+  const keyboard=(event:globalThis.KeyboardEvent)=>{
+   if(event.key==='Escape'){event.preventDefault();setExpanded(false);}
+   if(event.key==='Tab'&&!stage.current?.contains(document.activeElement)){
+    event.preventDefault();closeButton.current?.focus();
+   }
+  };
+  document.addEventListener('keydown',keyboard);
+  return ()=>{document.removeEventListener('keydown',keyboard);document.body.style.overflow=overflow;};
  },[expanded,visual]);
 
  function choose(id:string){setSelection(id);setTour(null);}
@@ -99,9 +108,7 @@ export default function Orbit(){
   setSelection(featured[next].id);
  }
  function onKeys(event:KeyboardEvent<HTMLElement>){
-  if(event.key==='Escape'){
-   if(expanded)setExpanded(false);else reset();
-  }
+  if(event.key==='Escape'&&!expanded)reset();
   if(!expanded||event.key!=='Tab')return;
   const controls=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
   const first=controls[0],last=controls.at(-1);
@@ -119,10 +126,11 @@ export default function Orbit(){
   <div className="orbit-wrap">
    <div className="orbit-intro"><p>{words.eyebrow}</p><h1>{words.title}</h1><p>{words.intro.replace("{count}",String(services.length))}</p></div>
    <div className="orbit-layout">
-    <div className={expanded?'orbit-stage is-expanded':'orbit-stage'} role={expanded?'dialog':undefined} aria-modal={expanded||undefined}
+    <div ref={stage} className={expanded?'orbit-stage is-expanded':'orbit-stage'} role={expanded?'dialog':undefined} aria-modal={expanded||undefined}
       aria-label={words.scene} onKeyDown={onKeys}>
      <div className="orbit-viewport" data-visual={visual}>
       <canvas ref={canvas} aria-hidden="true"/>
+      <span className="orbit-edition">{words.edition}</span>
       <div ref={labels} aria-hidden="true" className="orbit-marker">{(hoverLabel||active)&&<span>{localCopy((hoverLabel||active)!).name}</span>}</div>
       {expanded?<button ref={closeButton} className="orbit-expand" onClick={()=>setExpanded(false)}><X size={18}/>{words.close}</button>
         :<button ref={expandButton} className="orbit-expand" disabled={visual!=='ready'} onClick={()=>setExpanded(true)}><Expand size={18}/>{words.enter}</button>}

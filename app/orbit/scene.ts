@@ -18,18 +18,24 @@ const meshVertex='varying vec2 coord; void main(){coord=uv;gl_Position=projectio
 const backgroundFragment=`
  varying vec2 coord;
  uniform sampler2D stars;
- uniform vec2 lens;
- uniform float aspect, bend;
- uniform vec3 ink, violet;
+ uniform vec2 lens, parallax;
+ uniform float aspect, bend, lensRadius;
+ uniform vec3 ink, violet, ice;
  void main(){
-  vec2 d=(coord-lens)*vec2(aspect,1.0);
-  float r=length(d);
-  vec2 mapped=coord + (bend*0.0018/(r*r+0.005))*d/vec2(aspect,1.0);
-  float star=texture2D(stars,fract(mapped)).r;
-  float haze=exp(-2.7*length(d*vec2(1.05,1.75)));
-  vec2 cloud=vec2(d.x*.9+d.y*.42,d.y*3.1-d.x*.77);
-  float nebula=exp(-3.9*length(cloud+vec2(.16,-.36)));
-  gl_FragColor=vec4(ink+violet*(.065*haze+.055*nebula+pow(star,1.5)*.75),1.0);
+  vec2 viewport=vec2(aspect,1.0);
+  vec2 d=(coord-lens)*viewport;
+  float r2=dot(d,d);
+  // Deform the starfield, not the object silhouette. Scale the deflection
+  // with its projected radius so the lens still fits when the camera zooms.
+  float field=lensRadius*lensRadius;
+  vec2 mapped=coord + bend*.21*field*d/(r2+.23*field)/viewport;
+  float distant=texture2D(stars,fract(mapped*.83+parallax*.24)).r;
+  float mid=texture2D(stars,fract(mapped*.91+vec2(.31,.07)+parallax*.46)).g;
+  float near=texture2D(stars,fract(mapped+vec2(.10,.46)+parallax*.71)).b;
+  vec2 cloud=vec2(d.x*.78+d.y*.56,d.y*2.6-d.x*.76);
+  float nebula=exp(-5.8*dot(cloud+vec2(.13,-.11),cloud+vec2(.13,-.11)));
+  float cloudlet=exp(-20.0*dot(cloud-vec2(.10,.12),cloud-vec2(.10,.12)));
+  gl_FragColor=vec4(ink+violet*(.040*nebula+.045*cloudlet+.14*distant+.31*mid)+ice*.48*near,1.0);
  }`;
 // The inner shadow is a depth-writing sphere; the plasma is a separate,
 // slightly warped 3D annulus. Its near side crosses *in front* of the shadow.
@@ -46,65 +52,75 @@ const coreFragment=`
  void main(){
   vec3 n=normalize(viewNormal);
   float facing=max(0.0,dot(n,normalize(viewRay)));
-  float lit=pow(max(0.0,dot(n,normalize(vec3(-.55,.67,.23)))),1.6);
-  float edge=pow(1.0-facing,5.5);
-  vec3 rim=mix(vec3(.12,.045,.25),vec3(.55,.28,.86),lit);
-  gl_FragColor=vec4(vec3(.005,.003,.015)+rim*edge*.52,1.0);
+  float edge=pow(1.0-facing,8.0);
+  // The shadow writes depth and stays almost black. Thickness comes from
+  // the separate lensed arcs and physically tilted disk, not ball shading.
+  gl_FragColor=vec4(vec3(.003,.002,.007)+vec3(.125,.065,.25)*edge*.20,1.0);
  }`;
 const diskVertex=`
  varying vec2 disc;
+ varying vec3 worldPosition;
  void main(){
   disc=position.xy;
   float r=length(disc), a=atan(disc.y,disc.x);
   float lift=(.044*sin(a*3.0+r*4.0)+.073*sin(a-r*1.6))*(r-1.0);
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(disc,lift,1.0);
+  vec4 world=modelMatrix*vec4(disc,lift,1.0);
+  worldPosition=world.xyz;
+  gl_Position=projectionMatrix*viewMatrix*world;
  }`;
 const diskFragment=`
  varying vec2 disc;
+ varying vec3 worldPosition;
  uniform float time;
+ uniform vec3 indigo, violet, ice, ember;
  float filament(float phase){
-  // Suppress subpixel strands on phone screens instead of showing moiré.
-  return sin(phase)*(1.0-smoothstep(1.2,3.4,fwidth(phase)));
- }
- vec2 ridges(vec2 p){
-  float r=length(p), a=atan(p.y,p.x);
-  float swirl=a+2.6*log(r);
-  float waves=.52+.24*filament(49.0*r+5.0*swirl-time*.87)
-                  +.15*filament(93.0*r-3.0*swirl+time*.63)
-                  +.09*filament(136.0*r+9.0*swirl+time*1.1);
-  float knot=.54+.27*sin(3.0*swirl-time*.64)+.19*sin(9.0*swirl+time*.4);
-  return vec2(waves,knot);
+  // Fade undersampled strands to avoid moiré on a small Android screen.
+  return sin(phase)*(1.0-smoothstep(1.1,3.2,fwidth(phase)));
  }
  void main(){
-  float r=length(disc);
-  vec2 flow=ridges(disc);
-  float lane=smoothstep(1.11,1.19,r)*(1.0-smoothstep(1.6,2.85,r));
-  float streak=smoothstep(.46,.84,flow.x);
-  float hot=exp(-pow((r-1.25-.018*sin(atan(disc.y,disc.x)*4.0+time*.6))/.114,2.0));
-  // Keep an indigo outer wake and concentrate the brightest strands near the core.
-  vec3 color=mix(vec3(.20,.065,.59),vec3(.73,.34,1.0),.18+streak*.65);
-  color=mix(color,vec3(1.0,.87,.97),hot*streak*.68);
-  float side=.62+.38*smoothstep(-.9,.86,-disc.x/r);
-  float braid=.18+.50*streak+.33*hot;
-  float rim=exp(-pow((r-1.237)/.033,2.0))*side;
-  color=mix(color,vec3(.98,.75,1.0),rim*.65);
-  braid+=rim*.30;
-  gl_FragColor=vec4(color*(.55+.45*side),lane*min(braid,.99)*side*(.64+.36*flow.y));
+  float r=length(disc), a=atan(disc.y,disc.x);
+  float drift=time*.22;
+  float swirl=a+2.6*log(r);
+  float twist=49.0*r+5.0*swirl+1.7*sin(a*3.0+r*2.0)-drift;
+  float flow=.52+.21*filament(twist)+.13*filament(86.0*r-4.0*swirl+drift*1.6)
+                  +.08*filament(131.0*r+7.0*swirl+drift*.75);
+  float local=.76+.13*sin(3.0*swirl-drift*.85)+.11*sin(8.0*swirl+drift);
+  float shell=smoothstep(1.145,1.24,r)*(1.0-smoothstep(1.64,2.87,r));
+  float streak=smoothstep(.24,.81,flow);
+  float innermost=exp(-pow((r-1.28-.016*sin(a*4.0+drift))/.077,2.0));
+  float hot=exp(-pow((r-1.33)/.24,2.0));
+  // The approaching side is brighter. It follows the camera, so the
+  // crescent stays asymmetric naturally rather than being painted left.
+  vec3 tangent=normalize(vec3(-worldPosition.z,0.0,worldPosition.x));
+  vec3 eye=normalize(cameraPosition-worldPosition);
+  float shift=smoothstep(-.9,.9,dot(tangent,eye));
+  float beaming=.55+.45*shift;
+  vec3 color=mix(indigo,violet,.26+streak*.52);
+  color=mix(color,ember,hot*(.19+.35*shift+.28*streak));
+  color=mix(color,mix(ice,ember,.58),innermost*(.31+.57*shift));
+  float opacity=clamp(shell*local*(.32+.53*streak+.51*innermost+.16*hot)*beaming,0.0,.98);
+  gl_FragColor=vec4(color*beaming,opacity);
  }`;
 const haloFragment=`
  varying vec2 coord;
+ uniform vec3 violet, ice, ember;
  void main(){
   vec2 p=(coord-.5)*4.4;
   float r=length(p);
   vec2 d=p/max(r,.001);
-  // A thin broken arc above the disk, not a solid ring around a flat ball.
-  float crest=smoothstep(.04,.85,d.y);
-  float tail=smoothstep(.64,.93,-d.x)*smoothstep(-.57,.17,d.y);
-  float trail=exp(-pow((r-1.13)/.039,2.0));
-  float bloom=exp(-pow((r-1.18)/.17,2.0));
-  float inner=exp(-pow((r-1.113)/.013,2.0));
-  float intensity=(crest*.66+tail*.28)*(trail*.63+inner*.37)+bloom*(.13+.19*crest);
-  gl_FragColor=vec4(mix(vec3(.36,.12,.76),vec3(.81,.61,1.0),crest),intensity);
+  // The brighter rear lip curves over the shadow. A subtler secondary
+  // image bends below it; neither arc replaces the real foreground disk.
+  float top=smoothstep(-.29,.82,d.y);
+  float lower=smoothstep(.18,.97,-d.y)*.42;
+  float left=.69+.31*smoothstep(-.88,.88,-d.x);
+  float crestRadius=1.116+.116*top-.035*lower;
+  float primary=exp(-pow((r-crestRadius)/.026,2.0));
+  float echo=exp(-pow((r-crestRadius-.091)/.032,2.0));
+  float bloom=exp(-pow((r-crestRadius)/.172,2.0));
+  float intensity=left*((.16+.66*top+lower)*primary+(.045+.16*top+lower*.13)*echo+(.11+.10*top)*bloom);
+  vec3 arc=mix(violet,ice,.37+.34*top);
+  arc=mix(arc,ember,.43*top*left);
+  gl_FragColor=vec4(arc,intensity);
  }`;
 const pathFragment=`
  varying vec2 coord;
@@ -131,10 +147,13 @@ function stars(){
  const width=512,height=256,data=new Uint8Array(width*height*4);
  let seed=830417;
  const next=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
- for(let i=0;i<740;i++){
-  const pixel=(Math.floor(next()*height)*width+Math.floor(next()*width))*4;
-  data[pixel]=Math.floor(35+next()*205);
- }
+ const layers=[{count:970,min:30},{count:430,min:70},{count:105,min:138}];
+ layers.forEach(({count,min},channel)=>{
+  for(let i=0;i<count;i++){
+   const pixel=(Math.floor(next()*height)*width+Math.floor(next()*width))*4;
+   data[pixel+channel]=Math.floor(min+next()*(255-min));
+  }
+ });
  const texture=new DataTexture(data,width,height,RGBAFormat);
  texture.minFilter=NearestFilter;
  texture.magFilter=NearestFilter;
@@ -184,7 +203,8 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  try{renderer=new WebGLRenderer({canvas,context:gl,antialias:false});}catch{return null;}
  const css=getComputedStyle(canvas);
  const token=(name:string)=>css.getPropertyValue('--orbit-'+name).trim();
- const palette={void:token('void')||'#080613',ink:token('scene-ink')||'#19122e',indigo:token('scene-indigo')||'#5148bf',violet:token('violet')||'#9767ff',ice:token('scene-ice')||'#dfcaff'};
+ const palette={void:token('void')||'#080613',ink:token('scene-ink')||'#19122e',indigo:token('scene-indigo')||'#5148bf',violet:token('violet')||'#9767ff',ice:token('scene-ice')||'#dfcaff',ember:token('scene-ember')||'#ffd9b0'};
+ const rgb=(value:string)=>new Color(value).convertLinearToSRGB();
  renderer.autoClear=false;
  renderer.info.autoReset=false;
  renderer.debug.onShaderError=()=>{queueMicrotask(()=>{dispose();onLoss();});};
@@ -198,8 +218,8 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  const fullscreen=new PlaneGeometry(2,2);
  const lens=new ShaderMaterial({
   vertexShader:flatVertex,fragmentShader:backgroundFragment,depthTest:false,depthWrite:false,
-  uniforms:{stars:{value:starMap},lens:{value:new Vector2(.5,.5)},bend:{value:1},aspect:{value:1},
-   ink:{value:new Color(palette.void).convertLinearToSRGB()},violet:{value:new Color(palette.violet).convertLinearToSRGB()}},
+  uniforms:{stars:{value:starMap},lens:{value:new Vector2(.5,.5)},parallax:{value:new Vector2()},bend:{value:1},aspect:{value:1},lensRadius:{value:.12},
+   ink:{value:rgb(palette.void)},violet:{value:rgb(palette.violet)},ice:{value:rgb(palette.ice)}},
  });
  const screenTexture=new ShaderMaterial({
   vertexShader:flatVertex,depthTest:false,depthWrite:false,uniforms:{image:{value:null}},
@@ -212,13 +232,15 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  scene.add(core);
  const disk=new Mesh(new RingGeometry(1.10,2.86,112,20),new ShaderMaterial({
   vertexShader:diskVertex,fragmentShader:diskFragment,transparent:true,depthWrite:false,side:DoubleSide,
-  uniforms:{time:{value:0}},
+  uniforms:{time:{value:0},indigo:{value:rgb(palette.indigo).multiplyScalar(.48)},violet:{value:rgb(palette.violet)},
+  ice:{value:rgb(palette.ice)},ember:{value:rgb(palette.ember)}},
  }));
  disk.rotation.x=-Math.PI/2;
  disk.renderOrder=0;
  scene.add(disk);
  const halo=new Mesh(new PlaneGeometry(4.4,4.4),new ShaderMaterial({
   vertexShader:meshVertex,fragmentShader:haloFragment,transparent:true,depthWrite:false,blending:AdditiveBlending,
+  uniforms:{violet:{value:rgb(palette.violet)},ice:{value:rgb(palette.ice)},ember:{value:rgb(palette.ember)}},
  }));
  halo.renderOrder=2;
  scene.add(halo);
@@ -260,6 +282,7 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
  const desiredTarget=new Vector3();
  const viewAxis=new Vector3();
  const projection=new Vector3();
+ const rimProjection=new Vector3();
  const pointing=new Vector2();
  const ray=new Raycaster();
  ray.params.Line={threshold:.10};
@@ -345,6 +368,9 @@ export function createOrbit(canvas:HTMLCanvasElement,marker:HTMLElement,onSelect
   halo.quaternion.copy(camera.quaternion);
   projection.set(0,0,0).project(camera);
   lens.uniforms.lens.value.set((projection.x+1)/2,(projection.y+1)/2);
+  rimProjection.setFromMatrixColumn(camera.matrixWorld,1).multiplyScalar(1.08).project(camera);
+  lens.uniforms.lensRadius.value=Math.max(.015,Math.abs(rimProjection.y-projection.y)*.5);
+  lens.uniforms.parallax.value.set((azimuth-.15)*.12,(polar-initialPolar)*.11);
   lens.uniforms.bend.value=tier>1?1:0;
   renderer.info.reset();
   if(tier>1){
