@@ -45,3 +45,50 @@ export const hostingHealth = sqliteTable('hosting_health', {
  ownerId: text('owner_id').primaryKey(), runtime: text('runtime').notNull(), projects: integer('projects').notNull(),
  running: integer('running').notNull(), unknown: integer('unknown').notNull(), receivedAt: integer('received_at').notNull(),
 });
+
+export const packages = sqliteTable('packages', {
+  id: text('id').primaryKey(), serviceId: text('service_id').notNull(),
+  slug: text('slug').notNull().unique(), content: text('content').notNull(),
+  amount: integer('amount'), state: text('state').notNull(), position: integer('position').notNull(),
+  revision: text('revision').notNull()
+});
+export const addOns = sqliteTable('add_ons', {
+  id: text('id').primaryKey(), content: text('content').notNull(), amount: integer('amount'),
+  limit: integer('quantity_limit').notNull(), state: text('state').notNull(),
+  revision: text('revision').notNull()
+});
+export const packageAddOns = sqliteTable('package_add_ons', {
+  packageId: text('package_id').notNull().references(() => packages.id),
+  addOnId: text('add_on_id').notNull().references(() => addOns.id),
+  position: integer('position').notNull()
+}, t => [primaryKey({columns: [t.packageId, t.addOnId]})]);
+export const orderSelections = sqliteTable('order_selections', {
+  orderId: text('order_id').primaryKey().references(() => orders.id),
+  snapshot: text('snapshot').notNull()
+});
+export const inquiries = sqliteTable('inquiries', {
+  id: text('id').primaryKey(), rateKey: text('rate_key').notNull(),
+  serviceName: text('service_name').notNull(), name: text('name').notNull(),
+  contact: text('contact').notNull(), method: text('method').notNull(),
+  brief: text('brief').notNull(), deadline: text('deadline').notNull(),
+  reference: text('reference').notNull(), snapshot: text('snapshot'),
+  state: text('state').notNull().default('new'), createdAt: text('created_at').notNull()
+}, t => [index('inquiries_rate').on(t.rateKey, t.createdAt)]);
+export const catalogActivity = sqliteTable('catalog_activity', {
+  id: text('id').primaryKey(), actor: text('actor').notNull(), kind: text('kind').notNull(),
+  itemId: text('item_id').notNull(), state: text('state').notNull(), revision: text('revision').notNull(),
+  createdAt: text('created_at').notNull()
+});
+
+export const products = sqliteTable('products', {
+  id: text('id').primaryKey(), title: text('title').notNull(),
+  description: text('description').notNull(), price: integer('price').notNull(),
+  state: text('state').notNull(), revision: text('revision').notNull(),
+  deliveryType: text('delivery_type').notNull(), deliveryValue: text('delivery_value').notNull(),
+  updatedAt: text('updated_at').notNull()
+});
+export const productPurchases = sqliteTable('product_purchases', {
+  orderId: text('order_id').primaryKey().references(() => orders.id),
+  productId: text('product_id').notNull().references(() => products.id),
+  deliveryType: text('delivery_type').notNull(), deliveryValue: text('delivery_value').notNull()
+});

@@ -1,64 +1,78 @@
 'use client';
 
-import {useState} from 'react';
-import {ArrowDown,ArrowUpRight} from 'lucide-react';
-import GradientASCII from '../components/k9/GradientASCII';
-import {money,type Service} from '../lib/catalog';
-import orbitEn from './orbit/en';
-import orbitMy from './orbit/my';
+import { ArrowRight, ArrowUpRight, Box, Bot, Clapperboard, Globe, Smartphone, Sparkles } from 'lucide-react';
+import { defaultServices, money, type Service } from '../lib/catalog';
+import { miniEntryCopy } from '../lib/i18n/mini-entry';
+import { shop, tagline, type ShopLocale } from '../lib/i18n/shop';
+import { serviceCopy } from './orbit/my';
+import HeroScene from './hero-scene';
 
-const palette = ['#4a2fd1','#f6f3ff','#cdbcff','#8b7cf6'];
+const icons = { bot: Bot, globe: Globe, app: Smartphone, video: Clapperboard, package: Box, sparkles: Sparkles };
+export function localizedService(service: Service, lang: ShopLocale) {
+  const builtin = defaultServices.find(item => item.id === service.id);
+  const copy = lang === 'MM' ? serviceCopy[service.id] : undefined;
+  return {
+    name: copy && service.name === builtin?.name ? copy.name : service.name,
+    description: copy && service.description === builtin?.description ? copy.description : service.description
+  };
+}
 
-export default function HorizonCatalog({services,name,lang,error,onRetry,onOrder}:{
- services:Service[];name?:string;lang:'EN'|'MM';error:string;onRetry:()=>void;
- onOrder:(service:Service)=>void;
+export function ServiceGrid({ services, lang, onOrder }: { services: Service[]; lang: ShopLocale; onOrder?: (s: Service) => void }) {
+  const words = shop[lang];
+  return <div className="shop-service-grid">{services.map(item => {
+    const Icon = icons[item.icon as keyof typeof icons] || Sparkles;
+    const display = localizedService(item, lang);
+    const action = item.priceMmk == null ? words.request : words.browse;
+    return <article key={item.id} className="shop-service">
+      <div className="shop-service-top"><Icon size={22}/><span>{item.priceMmk == null ? words.quote : money(item.priceMmk)}</span></div>
+      <h3>{display.name}</h3><p>{display.description}</p>
+      {onOrder
+        ? <button className="shop-secondary shop-card-action" type="button" aria-label={action + ' — ' + display.name} onClick={() => onOrder(item)}>{action}<ArrowRight size={17}/></button>
+        : <a className="shop-secondary shop-card-action" aria-label={action + ' — ' + display.name} href={'/?order=' + encodeURIComponent(item.id)}>{action}<ArrowRight size={17}/></a>}
+    </article>;
+  })}</div>;
+}
+export default function HorizonCatalog({ services, lang, error, onRetry, onOrder }: {
+ services: Service[]; lang: ShopLocale; error: string; onRetry: () => void; onOrder: (service: Service) => void;
 }) {
- const [selection,setSelection]=useState<string|null>(null);
- const service=services.find(s=>s.id===selection);
- const mm=lang==='MM';
- const action=service?(mm?'အော်ဒါစတင်ရန်':`Order ${service.name}`):(mm?'ဝန်ဆောင်မှုတစ်ခု ရွေးပါ':'Choose a service to continue');
- return <div className="horizon-home horizon-web">
-  <section className="horizon-hero" aria-labelledby="horizon-title">
-   <div className="horizon-graphics" aria-hidden="true">
-    <GradientASCII colors={palette} shape="horizon" characters=" =+xX0S8#@" cellSize={24}
-      density={.45} glyphOpacity={.55} glow={.12} speed={.3} flicker={0} grain={0} clickEffect="none" dpr={1.5} style={undefined}/>
-   </div>
-   <div className="horizon-wrap horizon-top">
-    <span className="horizon-kicker">K9 / SERVICE CENTER</span>
-    {name&&<span className="horizon-name">{name}</span>}
-   </div>
-   <div className="horizon-wrap horizon-copy">
-    <p className="horizon-kicker"><span/> {mm?'လိုအပ်ချက်အလိုက် ဖန်တီးပေးမယ်':'BUILT AROUND YOUR IDEA'}</p>
-    <h1 id="horizon-title">{mm?<>စိတ်ကူးကို<br/><em>အသက်သွင်းမယ်။</em></>:<>Your next<br/><em>build starts here.</em></>}</h1>
-    <p>{mm?'Telegram Bot၊ Mini App နဲ့ Website တွေအတွက် ဝန်ဆောင်မှုတစ်ခုရွေးပြီး Project စတင်ပါ။':'Telegram bots, Mini Apps, and websites. Choose a service and tell us what you want to build.'}</p>
-    <a className="horizon-orbit-link" href="/orbit">{(mm?orbitMy:orbitEn).explore}<ArrowUpRight size={18}/></a>
-    <a href="#horizon-services" onClick={event=>{
-     event.preventDefault();
-     document.getElementById('horizon-services')?.scrollIntoView();
-    }} aria-label={mm?'ဝန်ဆောင်မှုများကြည့်ရန်':'Go to services'}><ArrowDown size={19}/></a>
-   </div>
-  </section>
-  <section className="horizon-wrap horizon-services" id="horizon-services" aria-labelledby="horizon-services-title">
-   <div className="horizon-list-title">
-    <div><p className="horizon-kicker">01 / CATALOG</p><h2 id="horizon-services-title">{mm?'ဝန်ဆောင်မှု ရွေးပါ':'Choose a service'}</h2></div>
-    <span>{String(services.length).padStart(2,'0')} {mm?'ခု':'AVAILABLE'}</span>
-   </div>
-   {error?<div className="notice error" role="alert">{error} <button onClick={onRetry}>Retry</button></div>:null}
-   <fieldset className="horizon-list" aria-labelledby="horizon-services-title">
-    {services.map(item=><label key={item.id} className="horizon-row">
-     <input type="radio" name="k9-horizon-service" value={item.id} checked={item.id===selection}
-      onChange={()=>setSelection(item.id)}/>
-     <span className="horizon-radio" aria-hidden="true"/>
-     <span className="horizon-item"><strong>{item.name}</strong><span>{item.description}</span></span>
-     <span className="horizon-price">{item.priceMmk==null?item.price:money(item.priceMmk)}</span>
-    </label>)}
-   </fieldset>
-   {!services.length&&!error&&<p>{mm?'လက်ရှိ ဝန်ဆောင်မှု မရှိသေးပါ။':'No services are available right now.'}</p>}
-   <div className="horizon-dock">
-    <button type="button" disabled={!service} onClick={()=>{if(service)onOrder(service);}}>
-     {action}<ArrowUpRight size={18}/>
-    </button>
-   </div>
-  </section>
- </div>;
+  const words = shop[lang];
+  return <div className="shop-front horizon-web" lang={lang === 'MM' ? 'my' : 'en'}>
+    <section className="shop-hero shop-width" aria-labelledby="horizon-title">
+      <div className="shop-hero-copy">
+        <p className="shop-tagline">{tagline}</p>
+        <h1 id="horizon-title">{words.hero}</h1>
+        <p className="shop-lead">{words.intro}</p>
+        <div className="shop-actions shop-hero-actions">
+          <a href="#horizon-services" className="shop-primary"><span>{words.browse}<ArrowRight size={19} aria-hidden="true"/></span></a>
+          <a className="shop-secondary" href="/products"><Box size={18} aria-hidden="true"/>{words.browseProducts}</a>
+        </div>
+        <div className="shop-hero-links">
+          <a className="shop-secondary" href="/api/auth/login?mini=shop" target="_top"><Smartphone size={17} aria-hidden="true"/>{miniEntryCopy[lang].open}</a>
+          <a className="shop-secondary" href="/orbit">{words.orbit}<ArrowUpRight size={16} aria-hidden="true"/></a>
+        </div>
+      </div>
+      <HeroScene pause={words.pause} play={words.play}/>
+    </section>
+    <section className="shop-width shop-paths" aria-label={words.orderPaths}>
+      <div>
+        <span className="shop-path-icon"><Bot size={20} aria-hidden="true"/></span>
+        <div><h2>{words.services}</h2><p>{words.servicePath}</p></div>
+        <a href="#horizon-services" className="shop-secondary shop-path-link">{words.browse}<ArrowRight size={20} aria-hidden="true"/></a>
+      </div>
+      <div>
+        <span className="shop-path-icon"><Box size={20} aria-hidden="true"/></span>
+        <div><h2>{words.browseProducts}</h2><p>{words.productPath}</p></div>
+        <a href="/products" className="shop-secondary shop-path-link">{words.productsAction}<ArrowRight size={20} aria-hidden="true"/></a>
+      </div>
+    </section>
+    <section className="shop-section shop-width" id="horizon-services">
+      <div className="shop-section-head"><h2>{words.services}</h2><a className="shop-secondary" href="/services">{words.all}<ArrowUpRight size={16}/></a></div>
+      {error && <div className="notice error" role="alert">{error} <button type="button" className="shop-secondary" onClick={onRetry}>{words.reload}</button></div>}
+      <ServiceGrid services={services} lang={lang} onOrder={onOrder}/>
+    </section>
+    <section className="shop-package-band shop-width">
+      <div><h2>{words.packages}</h2><p>{words.packageIntro}</p></div>
+      <a className="shop-secondary" href="/packages">{words.expand}<ArrowUpRight size={17}/></a>
+    </section>
+  </div>;
 }

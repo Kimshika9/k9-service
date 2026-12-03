@@ -28,6 +28,7 @@ export default function Orbit(){
  const closeButton=useRef<HTMLButtonElement>(null);
  const labels=useRef<HTMLDivElement>(null);
  const lastFocus=useRef(false);
+ useEffect(()=>{document.documentElement.lang=language==='MM'?'my':'en';},[language]);
  const words=language==='MM'?my:en;
  const featured=services.filter(service=>orbitIds.includes(service.id));
  const active=services.find(service=>service.id===selection);
@@ -43,7 +44,7 @@ export default function Orbit(){
  };
 
  useEffect(()=>{
-  const tick=requestAnimationFrame(()=>{try{if(localStorage.getItem('k9-language')==='MM')setLanguage('MM');}catch{}});
+  const tick=requestAnimationFrame(()=>{try{if(localStorage.getItem('k9-language')!=='EN')setLanguage('MM');}catch{}});
   return ()=>cancelAnimationFrame(tick);
  },[]);
  useEffect(()=>{
@@ -109,14 +110,14 @@ export default function Orbit(){
  }
  return <main className="orbit-page" lang={language==='MM'?'my':'en'}>
   <header className="orbit-bar orbit-wrap">
-   <Link href="/" className="orbit-brand" prefetch={false}><ArrowLeft size={19}/><Image src="/brand/k9-mark.png" alt="" width={36} height={36} unoptimized/>{words.home}</Link>
+   <Link href="/" className="orbit-brand shop-secondary" prefetch={false}><ArrowLeft size={19}/><Image src="/brand/k9-mark.png" alt="" width={36} height={36} unoptimized/>{words.home}</Link>
    <div className="orbit-languages" aria-label={words.language}>
     {(['EN','MM'] as const).map(lang=><button key={lang} lang={lang==='MM'?'my':'en'} type="button" aria-pressed={language===lang}
       onClick={()=>{setLanguage(lang);try{localStorage.setItem('k9-language',lang);}catch{}}}>{lang==='EN'?'English':'မြန်မာ'}</button>)}
    </div>
   </header>
   <div className="orbit-wrap">
-   <div className="orbit-intro"><p>{words.eyebrow}</p><h1>{words.title}</h1><p>{words.intro}</p></div>
+   <div className="orbit-intro"><p>{words.eyebrow}</p><h1>{words.title}</h1><p>{words.intro.replace("{count}",String(services.length))}</p></div>
    <div className="orbit-layout">
     <div className={expanded?'orbit-stage is-expanded':'orbit-stage'} role={expanded?'dialog':undefined} aria-modal={expanded||undefined}
       aria-label={words.scene} onKeyDown={onKeys}>

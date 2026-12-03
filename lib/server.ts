@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import {isLegacyMasterPrompt} from './product-types';
 import { verifyTelegramInitData } from './telegram-auth';
 import { publicOrigin } from './readiness';
 import { telegramCookie } from './telegram-session';
@@ -30,4 +31,4 @@ export async function readBody(request:Request):Promise<Record<string,unknown>>{
 export function textField(v:unknown,max:number,required=false){if(typeof v!=='string')v='';const out=(v as string).trim();if((required&&!out)||out.length>max)throw new ApiError(400,`Please check the required fields (maximum ${max} characters).`);return out;}
 export const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export function error(e:unknown){if(e instanceof ApiError)return json({error:e.message},e.status);console.error(e instanceof Error?e.message:'Request failed');return json({error:'Something went wrong. Please try again.'},500);}
-export async function catalog(all=false){const rows=await getDb().select().from(services).all();const overrides=new Map(rows.map(r=>[r.id,JSON.parse(r.data) as Service]));const result=defaultServices.map(s=>overrides.get(s.id)||s);for(const [id,s]of overrides)if(!defaultServices.some(d=>d.id===id))result.push(s);return all?result:result.filter(s=>s.active);}
+export async function catalog(all=false){const rows=await getDb().select().from(services).all();const overrides=new Map(rows.map(r=>[r.id,JSON.parse(r.data) as Service]));const result=defaultServices.map(s=>overrides.get(s.id)||s);for(const [id,s]of overrides)if(!defaultServices.some(d=>d.id===id))result.push(s);return all?result:result.filter(s=>s.active&&!isLegacyMasterPrompt(s));}

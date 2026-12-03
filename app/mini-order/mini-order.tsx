@@ -1,8 +1,9 @@
 'use client';
 
 import {useEffect,useEffectEvent,useMemo,useRef,useState} from 'react';
-import {CheckCircle2,ChevronLeft,HelpCircle} from 'lucide-react';
+import {CheckCircle2,ChevronLeft,HelpCircle,ShoppingBag} from 'lucide-react';
 import GradientASCII from '../../components/k9/GradientASCII';
+import {miniEntryCopy} from '../../lib/i18n/mini-entry';
 import {defaultServices,type Service} from '../../lib/catalog';
 import {briefLimit,draftStorage,resumeDraft,timings,type Draft,type Timing} from './draft';
 import {localizedService,miniCopy} from './copy';
@@ -16,10 +17,10 @@ const newDraft=():Draft=>({serviceId:'',details:'',timing:null,step:1,requestId:
 const replyTime:Record<Timing,string>={soon:'As soon as possible',month:'This month',flexible:'No rush'};
 
 export default function MiniOrder({host,services,language,setLanguage,scope,authenticated,loading,error,
- requested,username,onOrders,onRetry,sendOrder}:{
+ requested,username,onOrders,onProducts,onRetry,sendOrder}:{
  host:MiniHost;services:Service[];language:'EN'|'MM';setLanguage:(language:'EN'|'MM')=>void;
  scope:string|null;authenticated:boolean;loading:boolean;error:string;requested?:string;username?:string|null;
- onOrders:()=>void;onRetry:()=>void;sendOrder:(draft:{serviceId:string;requestId:string;details:string;deadline:string})=>Promise<string>;
+ onOrders:()=>void;onProducts:()=>void;onRetry:()=>void;sendOrder:(draft:{serviceId:string;requestId:string;details:string;deadline:string})=>Promise<string>;
 }){
  const words=miniCopy[language];
  const available=services.filter(service=>service.active);
@@ -162,6 +163,9 @@ export default function MiniOrder({host,services,language,setLanguage,scope,auth
    </label>
    <button type="button" className="mini-help" onClick={help}><HelpCircle size={17}/>{words.help}</button>
   </header>
+  {step===1&&!order&&<div className="mini-shop-entry">
+   <button type="button" className="shop-secondary" onClick={onProducts}><ShoppingBag size={18}/>{miniEntryCopy[language].browseProducts}</button>
+  </div>}
   {step===1&&!order&&<div className="mini-hero" aria-hidden="true">
    <GradientASCII colors={palette} shape="horizon" characters=" =+xX0S8#@" cellSize={24} density={.45}
     glyphOpacity={.55} glow={.12} flicker={0} grain={0} speed={.3} clickEffect="none" dpr={1.5} style={undefined}/>

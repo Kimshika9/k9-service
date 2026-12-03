@@ -1,7 +1,7 @@
 const copy = {
- home: 'K9 Service', language: 'Language', explore: 'Explore in 3D', eyebrow: 'The K9 universe',
- title: 'K9 Orbit', intro: 'Six services around one quiet center. Pick what you need and see how we can help.',
- scene: 'Black hole and six orbiting service objects', enter: 'Expand 3D', close: 'Close 3D',
+ home: 'k9digital.shop', language: 'Language', explore: 'Explore in 3D', eyebrow: 'The K9 universe',
+ title: 'K9 Orbit', intro: '{count} services around one quiet center. Pick what you need and see how we can help.',
+ scene: 'Black hole and orbiting service objects', enter: 'Expand 3D', close: 'Close 3D',
  zoomIn: 'Zoom in', zoomOut: 'Zoom out', reset: 'Reset view', tour: 'Tour', next: 'Next stop',
  finish: 'End tour', back: 'Back to orbit', quote: 'Get a price', services: 'Choose a service',
  defaultTitle: 'Find your starting point', defaultCopy: 'Choose an object or a service from the list.',

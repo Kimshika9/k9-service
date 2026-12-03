@@ -1,3 +1,4 @@
+import {miniEntryCopy} from '../../../../lib/i18n/mini-entry';
 import { getDb } from '../../../../db';
 import { orders,botSessions,webhookUpdates } from '../../../../db/schema';
 import { eq,desc } from 'drizzle-orm';
@@ -32,15 +33,34 @@ if(data.startsWith('status:')){if(String(from.id)!==e.OWNER_TELEGRAM_ID)return j
 if(text==='/id'){await say(chat,'Your Telegram user ID: '+from.id+'\nUse this numeric ID as OWNER_TELEGRAM_ID only for your own owner account.');return json({ok:true});}
 if(isOwner){
  const buttons=[];
- if(e.SITE_URL)buttons.push([{text:'Open Owner Page',web_app:{url:e.SITE_URL.replace(/\/$/,'')+'/owner'}}]);
+ if(e.SITE_URL)buttons.push([{text:miniEntryCopy[widgetLocale(from.language_code)==='my'?'MM':'EN'].openOwner,web_app:{url:e.SITE_URL.replace(/\/$/,'')+'/owner'}}]);
  if(canHost)buttons.push([{text:'Hosting',callback_data:'h:menu'}]);
  if(widgetsEnabled()){const c=widgetCopy[widgetLocale(from.language_code)];buttons.push([{text:c.owner,callback_data:'w:owner'},{text:c.hosting,callback_data:'w:hosting'}]);}
  buttons.push([{text:'Test Premium emoji',callback_data:'emoji:test'}]);
  await say(chat,'K9 OWNER CONTROL\nManage customer orders, payment receipts, Processing and Done from the owner dashboard.\n\nEmoji tools\n/addemoji role — send an emoji to set it\n/emojis — view saved roles\n/delemoji role — remove a custom emoji\n/emojitest — preview every role',buttons.length?{inline_keyboard:buttons}:undefined);
  return json({ok:true});
 }
+if(/^\/start (app|products)$/.test(text)&&e.SITE_URL){
+ const words=miniEntryCopy[widgetLocale(from.language_code)==='my'?'MM':'EN'];
+ const portal=text.endsWith(' products')?'/products':'/';
+ const button=portal==='/products'?words.shop:words.open;
+ await say(chat,words.welcome,{inline_keyboard:[[{text:button,web_app:{url:new URL(portal,e.SITE_URL).href}}]]});
+ return json({ok:true});
+}
 if(text==='/cancel'||data==='cancel'){await getDb().delete(botSessions).where(eq(botSessions.chatId,chat));await say(chat,'Draft cancelled. Use /order whenever you’re ready.');return json({ok:true});}
-if(/^\/(start|services|order)( |$)/.test(text)){const list=await catalog();await session(chat,{step:'pick'});const keyboard:{text:string;callback_data?:string;web_app?:{url:string}}[][]=list.map(s=>[{text:s.name,callback_data:`pick:${s.id}`}]);if(e.SITE_URL)keyboard.unshift([{text:'Open Mini App',web_app:{url:e.SITE_URL}}]);await say(chat,'K9 SERVICE\nOne identity. Many capabilities.\n\nChoose a service to start your direct order, or open the Mini App.',{inline_keyboard:keyboard},text.startsWith('/start')?'welcome':'order');return json({ok:true});}
+const productHandoff=/^\/start product_([0-9a-f-]{36})$/.exec(text);
+if(productHandoff&&e.SITE_URL){
+ const path=new URL('/products',e.SITE_URL);
+ path.searchParams.set('product',productHandoff[1]);
+ await say(chat,'Open the product shop to continue checkout.',{inline_keyboard:[[{text:'Continue shopping',web_app:{url:path.href}}]]});
+ return json({ok:true});
+}
+const inquiryHandoff=/^\/start inquiry_([0-9a-f-]{36})$/.exec(text);
+if(inquiryHandoff){
+ await say(chat,'Website inquiry reference: K9Q-'+inquiryHandoff[1]+'\nKeep this code handy when speaking with K9 support.');
+ return json({ok:true});
+}
+if(/^\/(start|services|order)( |$)/.test(text)){const list=await catalog();await session(chat,{step:'pick'});const keyboard:{text:string;callback_data?:string;web_app?:{url:string}}[][]=list.map(s=>[{text:s.name,callback_data:`pick:${s.id}`}]);if(e.SITE_URL)keyboard.unshift([{text:'Open Mini App',web_app:{url:e.SITE_URL}},{text:'Shop products',web_app:{url:new URL('/products',e.SITE_URL).href}}]);await say(chat,'K9 SERVICE\nOne identity. Many capabilities.\n\nChoose a service to start your direct order, or open the Mini App.',{inline_keyboard:keyboard},text.startsWith('/start')?'welcome':'order');return json({ok:true});}
 if(text==='/orders'){const list=await getDb().select().from(orders).where(eq(orders.customerKey,`tg:${from.id}`)).orderBy(desc(orders.createdAt)).limit(10);await say(chat,list.length?list.map(o=>`${o.serviceName} · ${o.status}\n${o.id.slice(0,11)}`).join('\n\n'):'You have no orders yet. Use /order to start.',widgetsEnabled()?{inline_keyboard:list.map(o=>[{text:o.id.slice(0,11),callback_data:'w:order:'+o.id}])}:undefined);return json({ok:true});}
 const saved=await getDb().select().from(botSessions).where(eq(botSessions.chatId,chat)).get();let draft=saved&&Date.now()-Date.parse(saved.updatedAt)<86400000?JSON.parse(saved.data):null;
 if(data.startsWith('pick:')){const s=(await catalog()).find(s=>s.id===data.slice(5));if(!s)return json({ok:true});draft={step:'details',serviceId:s.id,requestId:crypto.randomUUID()};await session(chat,draft);await say(chat,`${s.name}\n\nTell us about your project in one message. Include requirements and reference links.\n\n${s.requirements.map(r=>'• '+r).join('\n')}\n\n/cancel to discard.`);await sendK9Widget(chat,'service',s.id,widgetLocale(from.language_code),true);return json({ok:true});}
