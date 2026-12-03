@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { cloudflare } from './release-cloudflare.mjs';
 
 const name = 'k9-service-storefront-preview';
-const databaseName = 'k9-storefront-preview-db';
+const databaseName = 'k9-service-stage-20261110045452';
+const expectedDatabaseId = 'f7fd5f66-5307-448b-a631-a23e6ecafcc7';
 if (process.env.GITHUB_REF !== 'refs/heads/preview/k9-storefront') {
  throw new Error('This deploy command only runs on the isolated storefront preview branch.');
 }
@@ -14,9 +15,21 @@ const custom = await api('workers/subdomain',{label:'preview hostname lookup'});
 if (!/^[a-z0-9-]+$/.test(custom?.subdomain ?? '')) throw new Error('No valid workers.dev subdomain.');
 const host = 'https://' + name + '.' + custom.subdomain + '.workers.dev';
 let db = (await api('d1/database?per_page=100',{label:'isolated database lookup'})).find(row=>row.name===databaseName);
-db ??= await api('d1/database',{method:'POST',label:'isolated database creation',body:{name:databaseName}});
-if (db.name !== databaseName || !/^[a-f0-9-]{36}$/i.test(db.uuid ?? '')) {
+if (db?.name !== databaseName || db.uuid !== expectedDatabaseId) {
  throw new Error('Refusing to bind a database that is not the isolated storefront database.');
+}
+const live = await api('workers/scripts/k9-service/settings',{label:'read production binding metadata'});
+if (!live.bindings?.some(x=>x.type==='d1' && x.name==='DB' && x.id && x.id!==db.uuid)) throw new Error('Could not prove staging and production D1 are separate.');
+const queries = async sql => api('d1/database/'+db.uuid+'/query',{method:'POST',label:'isolated staging SQL',body:{sql}});
+const orderCount = await queries('SELECT COUNT(*) AS n FROM orders');
+if (orderCount[0]?.results?.[0]?.n !== 0) throw new Error('Refusing to reuse staging while it contains orders.');
+for(const file of ['0006_pretty_vengeance.sql','0007_ready_made_products.sql']) {
+ const sql = await fs.readFile(path.join('drizzle',file),'utf8');
+ for (const stmt of sql.split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean)) {
+  const safe = stmt.replace(/^CREATE (TABLE|(?:UNIQUE )?INDEX) /,'CREATE $1 IF NOT EXISTS ').replace(/^INSERT INTO products /,'INSERT OR IGNORE INTO products ');
+  if (!/^(CREATE (TABLE|(?:UNIQUE )?INDEX) IF NOT EXISTS |INSERT OR IGNORE INTO products )/.test(safe)) throw new Error('Unexpected storefront migration statement.');
+  await queries(safe);
+ }
 }
 const config = {
  name, account_id:accountId, main:'index.js', compatibility_date:'2026-05-15',
@@ -30,7 +43,6 @@ const p = path.resolve('dist/server/wrangler.staging.json');
 await fs.access(path.resolve('dist/server/index.js'));
 await fs.writeFile(p,JSON.stringify(config,null,2));
 for (const args of [
- ['d1','migrations','apply','DB','--remote','--config',p],
  ['deploy','--config',p],
 ]) {
  const result = spawnSync('pnpm',['exec','wrangler',...args],{stdio:'inherit',env:{...process.env,CI:'true'}});
