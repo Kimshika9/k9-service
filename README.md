@@ -147,3 +147,9 @@ every 30 seconds; `/hostingstatus` reads those observations from D1. After two
 minutes without a fresh observation, current running counts become unknown.
 This reports the supervisor's process observations, not a child bot's Telegram
 response or an uptime guarantee. See the [verified readiness follow-up](docs/production-readiness-followup.md).
+
+## K9 Booster
+- The dedicated customer page is `/booster`. In Cloudflare set `K9_BOOSTER_API_KEY` as an encrypted Worker secret, never as source or browser configuration. Catalog and quote operations are read-only and require the provider account to report MMK.
+- Quantity-based packages use the provider’s rate per 1,000. Round provider cost up to whole kyats; add 100 Ks for cost up to 1,000 Ks, 200 Ks up to 5,000 Ks, or 300 Ks above. The checkout server recalculates the price and does not take browser-supplied totals as authority.
+- Checkout and external fulfillment are off by default. `K9_BOOSTER_CHECKOUT_ENABLED=1` opens customer checkout; `K9_BOOSTER_FULFILL_ENABLED=1` enables sending paid orders from Owner. Verify the correct provider account and the existing KBZPay receipt flow before enabling them.
+- After checking the real KBZPay deposit and approving the order, double-check the public target and confirm the provider charge in Owner. Prices are checked again; changed provider prices require manual review. An indeterminate provider response cannot automatically resubmit. Check the provider dashboard and resolve manually before making another charge. Do not test with the live order endpoint.
