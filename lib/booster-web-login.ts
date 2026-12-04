@@ -55,7 +55,7 @@ function redirect(path:string,cookies:string[]=[]){
  return new Response(null,{status:303,headers:h});
 }
 export async function startBoosterLogin(req:Request){
- if(!boosterWebReady()||!standaloneBooster(req))return redirect(origin+'/booster?login=unavailable');
+ if(!boosterWebReady()||!standaloneBooster(req))return redirect(origin+'/booster?login=unavailable#boost-login');
  const state=random(),verifier=random(),exp=unix()+300, challenge=base64url(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(verifier))));
  const url=new URL(issuer+'/auth');
  url.search=new URLSearchParams({response_type:'code',client_id:cfg.K9_BOOSTER_WEB_CLIENT_ID!,redirect_uri:boosterLoginCallback,scope:'openid profile',
@@ -88,16 +88,17 @@ async function verifiedIdToken(token:string){
  const p=object(b),time=unix();
  if(p.iss!==issuer||p.aud!==cfg.K9_BOOSTER_WEB_CLIENT_ID||typeof p.sub!=='string'||!p.sub||
  !Number.isSafeInteger(p.iat)||!Number.isSafeInteger(p.exp)||(p.iat as number)>time+60||(p.iat as number)<time-600||(p.exp as number)<=time)throw Error();
- if(typeof p.id!=='number'||!Number.isSafeInteger(p.id)||p.id<=0||String(p.id)===cfg.OWNER_TELEGRAM_ID)throw Error();
+ if(typeof p.id!=='number'||!Number.isSafeInteger(p.id)||p.id<=0)throw Error();
  const username=plain(p.preferred_username,32),id=String(p.id);
  return {id,name:plain(p.name,100)||'Customer',contact:/^[A-Za-z0-9_]{3,32}$/.test(username)?'@'+username:id,exp:Math.min(time+3600,p.exp as number)};
 }
 export async function finishBoosterLogin(req:Request){
- const fail=()=>redirect(origin+'/booster?login=failed',[clearFlow()]);
- if(!boosterWebReady()||!standaloneBooster(req))return fail();
+ const outcome=(status:string,cookies:string[]=[])=>redirect(origin+'/booster?login='+status+'#boost-login',[clearFlow(),...cookies]);
+ const fail=()=>outcome('failed');
+ if(!boosterWebReady()||!standaloneBooster(req))return outcome('unavailable');
  const q=new URL(req.url).searchParams,flow=await unseal(req,'state',stateCookie);
  const code=q.get('code');
- if(!code||code.length>512||!flow||q.get('state')!==flow.state||typeof flow.verifier!=='string')return fail();
+ if(!code||code.length>512||!flow||q.get('state')!==flow.state||typeof flow.verifier!=='string')return outcome('retry');
  try{
   const r=await fetch(issuer+'/token',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),
    headers:{Authorization:'Basic '+btoa(cfg.K9_BOOSTER_WEB_CLIENT_ID+':'+cfg.K9_BOOSTER_WEB_CLIENT_SECRET),'Content-Type':'application/x-www-form-urlencoded'},
@@ -105,6 +106,7 @@ export async function finishBoosterLogin(req:Request){
   if(!r.ok)throw Error();
   const v=await r.json<{id_token?:string}>();if(typeof v.id_token!=='string')throw Error();
   const account=await verifiedIdToken(v.id_token);
-  return redirect(origin+'/booster',[clearFlow(),cookie(sessionCookie,await seal('session',account),Math.max(1,account.exp-unix()),'Strict')]);
+  if(account.id===cfg.OWNER_TELEGRAM_ID)return outcome('owner',[clearBoosterWeb()]);
+  return outcome('complete',[cookie(sessionCookie,await seal('session',account),Math.max(1,account.exp-unix()),'Strict')]);
  }catch{return fail();}
 }
