@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHmac,randomUUID} from 'node:crypto';
+import {createHash,createHmac,generateKeyPairSync,randomUUID,sign} from 'node:crypto';
 import {createRequire} from 'node:module';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -9,21 +9,37 @@ const {Miniflare}=require(require.resolve('miniflare',{paths:[path.dirname(requi
 const root=path.resolve('dist/server');
 const paths=(await fs.readdir(root,{recursive:true})).filter(p=>/\.(?:m?js)$/.test(p))
  .sort((a,b)=>a==='index.js'?-1:b==='index.js'?1:a.localeCompare(b));
-const origin='https://k9.test';
+const accountMode=process.argv.includes('--account');
+const origin=accountMode?'https://k9digital.shop':'https://k9.test';
+const oidcId='123450',oidcSecret='entirely-synthetic-oidc-secret',webCookies={};
+const oidc=generateKeyPairSync('rsa',{modulusLength:2048});
+const logins=new Map();
+const base64=(object)=>Buffer.from(JSON.stringify(object)).toString('base64url');
 const token='12345:mock-telegram-test';
 const key='mock-booster-secret';
 const ids={owner:90001,customer:90002,other:90003};
 const pkg={service:319,type:'Default',name:'Telegram Public Channel Members',category:'Telegram Members',min:10,max:100000,rate:'6700.00'};
 const outbound=[];
-const accountMode=process.argv.includes('--account');
 let loseProviderResponse=false;
 const mf=new Miniflare({modulesRoot:root,modules:paths.map(p=>({type:'ESModule',path:path.join(root,p)})),
  compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:{DB:'booster-tests'},
  bindings:{BOT_TOKEN:token,BOT_USERNAME:'synthetic_k9_bot',OWNER_TELEGRAM_ID:String(ids.owner),K9_PUBLIC_ORIGIN:origin,SITE_URL:origin,
   TELEGRAM_WEBHOOK_SECRET:'fake-telegram-secret',KBZPAY_ENABLED:'1',KBZPAY_ACCOUNT_NAME:'Fake QA',KBZPAY_PHONE:'09000000000',
-  K9_BOOSTER_API_KEY:key,K9_BOOSTER_CHECKOUT_ENABLED:'1',K9_BOOSTER_FULFILL_ENABLED:'1',K9_BOOSTER_ACCOUNT_ENABLED:accountMode?'1':'0'},
+  K9_BOOSTER_API_KEY:key,K9_BOOSTER_CHECKOUT_ENABLED:'1',K9_BOOSTER_FULFILL_ENABLED:'1',K9_BOOSTER_ACCOUNT_ENABLED:accountMode?'1':'0',K9_BOOSTER_WEB_CLIENT_ID:oidcId,K9_BOOSTER_WEB_CLIENT_SECRET:oidcSecret},
  outboundService:async request=>{
   const url=new URL(request.url);
+  if(url.hostname==='oauth.telegram.org'){
+   if(url.pathname==='/.well-known/jwks.json')return Response.json({keys:[{...oidc.publicKey.export({format:'jwk'}),kid:'test-rsa',alg:'RS256'}]});
+   assert.equal(url.pathname,'/token');
+   assert.equal(request.headers.get('authorization'),'Basic '+Buffer.from(oidcId+':'+oidcSecret).toString('base64'));
+   const body=new URLSearchParams(await request.text()),record=logins.get(body.get('code'));
+   if(!record)return Response.json({error:'invalid_grant'},{status:400});
+   logins.delete(body.get('code'));
+   assert.equal(record.challenge,createHash('sha256').update(body.get('code_verifier')).digest('base64url'));
+   const now=Math.floor(Date.now()/1000);
+   const msg=base64({alg:'RS256',kid:'test-rsa'})+'.'+base64({iss:'https://oauth.telegram.org',aud:oidcId,sub:'qa:'+record.id,id:record.id,name:'QA',iat:now,exp:now+600});
+   return Response.json({id_token:msg+'.'+sign('sha256',Buffer.from(msg),oidc.privateKey).toString('base64url')});
+  }
   if(url.hostname==='api.telegram.org')return Response.json({ok:true,result:{message_id:1}});
   assert.equal(url.href,'https://socialboostmm.com/api/v2');
   const params=new URLSearchParams(await request.text());
@@ -49,7 +65,7 @@ function signed(id){
  return p.toString();
 }
 async function call(role,route,method='GET',data){
- const headers=new Headers();if(role)headers.set('x-telegram-init-data',signed(ids[role]));
+ const headers=new Headers();if(role&&webCookies[role])headers.set('cookie',webCookies[role]);else if(role)headers.set('x-telegram-init-data',signed(ids[role]));
  let body;
  if(data instanceof FormData){const serialized=new Request(origin+route,{method,body:data});headers.set('Content-Type',serialized.headers.get('Content-Type'));body=await serialized.arrayBuffer();}
  else if(data){headers.set('Content-Type','application/json');body=JSON.stringify(data);}
@@ -74,7 +90,22 @@ try{
  if(accountMode){
   assert.deepEqual((await call(null,'/api/booster/account?availability=1')).data,{enabled:true});
   assert.equal((await call(null,'/api/booster/account')).status,401);
-  assert.equal((await call('owner','/api/booster/account')).status,403);
+  assert.equal((await call('owner','/api/booster/account')).status,401);
+  assert.equal((await call('customer','/api/booster/account')).status,401);
+  assert.deepEqual((await call('customer','/api/booster/account?availability=1')).data,{enabled:false});
+  for(const role of ['customer','other']){
+   const open=await mf.dispatchFetch(origin+'/api/auth/booster-web',{redirect:'manual'});
+   const url=new URL(open.headers.get('location')),cookie=open.headers.getSetCookie()[0].split(';')[0];
+   assert.equal(url.origin,'https://oauth.telegram.org');
+   const code=randomUUID();logins.set(code,{id:ids[role],challenge:url.searchParams.get('code_challenge')});
+   const close=(state)=>mf.dispatchFetch(origin+'/api/auth/booster-web/callback?code='+code+'&state='+state,{redirect:'manual',headers:{cookie}});
+   if(role==='customer')assert.match((await close('wrong-state')).headers.get('location'),/login=failed/);
+   const back=await close(url.searchParams.get('state'));
+   assert.equal(back.headers.get('location'),origin+'/booster');
+   const returned=back.headers.getSetCookie().find(x=>x.startsWith('__Host-k9-boost-browser='));
+   assert.ok(returned&&/HttpOnly/.test(returned)&&/SameSite=Strict/.test(returned));
+   webCookies[role]=returned.split(';')[0];
+  }
   const mine=()=>call('customer','/api/booster/account');
   assert.equal((await mine()).data.balance,0);
   const intent={amount:250,requestId:randomUUID()};

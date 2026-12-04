@@ -50,13 +50,13 @@ export default function Booster(){
   void (async()=>{
    try{
     const flag=await readApiResponse<{enabled:boolean}>(await fetch('/api/booster/account?availability=1',{signal:controller.signal}));
-    if(!controller.signal.aborted)setAccount(flag.enabled===true);
+    if(!controller.signal.aborted)setAccount(flag.enabled===true&&!getLaunchData());
    }catch{/* Gate stays off if the account endpoint is unreachable. */}
   })();
   const check=async()=>{
    try{
     const d=await readApiResponse<{user:{isOwner:boolean}|null}>(await fetch('/api/bootstrap',{signal:controller.signal,headers:headers()}));
-    if(!controller.signal.aborted)setSignedIn(Boolean(d.user&&!d.user.isOwner));
+    if(!controller.signal.aborted){setSignedIn(Boolean(d.user&&!d.user.isOwner));if(getLaunchData()){setAccount(false);setWalletCheckout(false);setCheckout(false);}}
    }catch{}
   };
   void check(); void loadTelegramSDK().then(()=>{if(!controller.signal.aborted&&getLaunchData())void check();});
@@ -110,7 +110,7 @@ export default function Booster(){
    </div>
   </section>
   <p className="boost-notice"><ShieldCheck size={21} aria-hidden="true"/><span>{w.notice}</span></p>
-  {(account||walletCheckout)&&<BoosterAccount lang={lang} signedIn={signedIn} onBalance={setBalance}/>}
+  {(account||walletCheckout)&&<BoosterAccount lang={lang} signedIn={signedIn} checkout={checkout} onBalance={setBalance}/>}
   <section id="boost-catalog" className="boost-catalog" aria-labelledby="boost-platform-title">
    <h2 id="boost-platform-title">{w.step1}</h2>
    <div className="boost-tabs" aria-label={w.platform}>
@@ -141,7 +141,7 @@ export default function Booster(){
     {quote===null?<button className="shop-primary" type="submit" disabled={Boolean(busy)}>{busy==='quote'?w.quoting:w.price}<ArrowRight size={18} aria-hidden="true"/></button>:
     <div className="boost-total" aria-live="polite"><span>{w.priceLabel}</span><strong>{amount(quote)} {w.currency}</strong>
      {checkout?(signedIn?<button type="button" className="shop-primary" onClick={()=>{if(!boostTarget(link,selected.platform)){setError(w.verifyLink);return;}setError('');setReview(true);seeStage();}}>{w.review}<ArrowRight size={18} aria-hidden="true"/></button>:
-     <><a className="shop-primary" href="/api/auth/login?mini=booster">{w.signIn}<ArrowUpRight size={17} aria-hidden="true"/></a><small>{w.signInNote}</small></>):<small>{w.preview}</small>}
+     <><a className="shop-primary" href={walletCheckout?"/api/auth/booster-web":"/api/auth/login?mini=booster"}>{w.signIn}<ArrowUpRight size={17} aria-hidden="true"/></a><small>{w.signInNote}</small></>):<small>{w.preview}</small>}
     </div>}
    </form>:<>
     <dl className="boost-review"><div><dt>{w.platform}</dt><dd>{selected.platform}</dd></div><div><dt>{w.number}</dt><dd>{amount(Number(quantity))}</dd></div>
