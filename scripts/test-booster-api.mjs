@@ -10,6 +10,7 @@ const root=path.resolve('dist/server');
 const paths=(await fs.readdir(root,{recursive:true})).filter(p=>/\.(?:m?js)$/.test(p))
  .sort((a,b)=>a==='index.js'?-1:b==='index.js'?1:a.localeCompare(b));
 const accountMode=process.argv.includes('--account');
+const paused=process.argv.includes('--paused');
 const origin=accountMode?'https://k9digital.shop':'https://k9.test';
 const oidcId='123450',oidcSecret='entirely-synthetic-oidc-secret',webCookies={};
 const oidc=generateKeyPairSync('rsa',{modulusLength:2048});
@@ -25,7 +26,7 @@ const mf=new Miniflare({modulesRoot:root,modules:paths.map(p=>({type:'ESModule',
  compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:{DB:'booster-tests'},
  bindings:{BOT_TOKEN:token,BOT_USERNAME:'synthetic_k9_bot',OWNER_TELEGRAM_ID:String(ids.owner),K9_PUBLIC_ORIGIN:origin,SITE_URL:origin,
   TELEGRAM_WEBHOOK_SECRET:'fake-telegram-secret',KBZPAY_ENABLED:'1',KBZPAY_ACCOUNT_NAME:'Fake QA',KBZPAY_PHONE:'09000000000',
-  K9_BOOSTER_API_KEY:key,K9_BOOSTER_CHECKOUT_ENABLED:'1',K9_BOOSTER_FULFILL_ENABLED:'1',K9_BOOSTER_ACCOUNT_ENABLED:accountMode?'1':'0',K9_BOOSTER_WEB_CLIENT_ID:oidcId,K9_BOOSTER_WEB_CLIENT_SECRET:oidcSecret},
+  K9_BOOSTER_API_KEY:key,K9_BOOSTER_CHECKOUT_ENABLED:'1',K9_BOOSTER_FULFILL_ENABLED:'1',K9_BOOSTER_ACCOUNT_ENABLED:accountMode?'1':'0',K9_BOOSTER_WEB_CLIENT_ID:oidcId,K9_BOOSTER_WEB_CLIENT_SECRET:oidcSecret,...(paused?{}:{K9_BOOSTER_NEW_TOPUPS_PAUSED:'0'})},
  outboundService:async request=>{
   const url=new URL(request.url);
   if(url.hostname==='oauth.telegram.org'){
@@ -88,11 +89,11 @@ try{
  const details={serviceId:319,quantity:10,total:167,link:'https://t.me/synthetic_test_link'};
  const body={...details,requestId:randomUUID()};
  if(accountMode){
-  assert.deepEqual((await call(null,'/api/booster/account?availability=1')).data,{enabled:true});
+  assert.deepEqual((await call(null,'/api/booster/account?availability=1')).data,{enabled:true,newTopUpsPaused:paused});
   assert.equal((await call(null,'/api/booster/account')).status,401);
   assert.equal((await call('owner','/api/booster/account')).status,401);
   assert.equal((await call('customer','/api/booster/account')).status,401);
-  assert.deepEqual((await call('customer','/api/booster/account?availability=1')).data,{enabled:false});
+  assert.deepEqual((await call('customer','/api/booster/account?availability=1')).data,{enabled:false,newTopUpsPaused:paused});
   for(const role of ['customer','other']){
    const open=await mf.dispatchFetch(origin+'/api/auth/booster-web',{redirect:'manual'});
    const url=new URL(open.headers.get('location')),cookie=open.headers.getSetCookie()[0].split(';')[0];
@@ -109,9 +110,23 @@ try{
   const mine=()=>call('customer','/api/booster/account');
   assert.equal((await mine()).data.balance,0);
   const intent={amount:250,requestId:randomUUID()};
+  assert.equal((await mine()).data.topUpEnabled,!paused);
   const started=await call('customer','/api/booster/account','POST',intent);
-  assert.equal(started.status,201,JSON.stringify(started));
-  const id=started.data.order.id;
+  let id;
+  if(paused){
+   assert.equal(started.status,503,JSON.stringify(started));
+   assert.match(started.data.error,/temporarily paused/);
+   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM orders WHERE service_id='k9-booster-topup'").first()).n,0);
+   // Seed an existing order under the exact verified account key.
+   id='K9-'+intent.requestId;
+   const customerKey='tg:'+ids.customer;
+   const now=new Date().toISOString();
+   await db.prepare("INSERT INTO orders (id,customer_key,customer,contact,service_id,service_name,details,source,status,history,payment_status,amount,currency,created_at,updated_at) VALUES (?,?, 'QA','QA','k9-booster-topup','K9 Top-up','Existing top-up fixture','K9 Booster Account','Pending Payment','[]','Unpaid',250,'MMK',?,?)").bind(id,customerKey,now,now).run();
+   assert.equal((await mine()).data.pending[0]?.id,id);
+  }else{
+   assert.equal(started.status,201,JSON.stringify(started));
+   id=started.data.order.id;
+  }
   assert.equal((await call('customer','/api/booster/account','POST',intent)).data.order.id,id);
   assert.equal((await call('other','/api/orders/'+id)).status,404);
   assert.equal((await call('owner','/api/owner/orders','POST',{id,version:0,action:'quote',amount:300})).status,400);
