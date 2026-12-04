@@ -94,15 +94,21 @@ try{
   assert.equal((await call('owner','/api/booster/account')).status,401);
   assert.equal((await call('customer','/api/booster/account')).status,401);
   assert.deepEqual((await call('customer','/api/booster/account?availability=1')).data,{enabled:false,newTopUpsPaused:paused});
-  for(const role of ['customer','other']){
+  for(const role of ['customer','other','owner']){
    const open=await mf.dispatchFetch(origin+'/api/auth/booster-web',{redirect:'manual'});
    const url=new URL(open.headers.get('location')),cookie=open.headers.getSetCookie()[0].split(';')[0];
    assert.equal(url.origin,'https://oauth.telegram.org');
    const code=randomUUID();logins.set(code,{id:ids[role],challenge:url.searchParams.get('code_challenge')});
    const close=(state)=>mf.dispatchFetch(origin+'/api/auth/booster-web/callback?code='+code+'&state='+state,{redirect:'manual',headers:{cookie}});
-   if(role==='customer')assert.match((await close('wrong-state')).headers.get('location'),/login=failed/);
+   if(role==='customer')assert.match((await close('wrong-state')).headers.get('location'),/login=retry/);
    const back=await close(url.searchParams.get('state'));
-   assert.equal(back.headers.get('location'),origin+'/booster');
+   if(role==='owner'){
+    assert.equal(back.headers.get('location'),origin+'/booster?login=owner#boost-login');
+    assert.equal(back.headers.getSetCookie().some(x=>x.startsWith('__Host-k9-boost-browser=;')&&/Max-Age=0/.test(x)),true);
+    assert.equal((await call('owner','/api/booster/account')).status,401);
+    continue;
+   }
+   assert.equal(back.headers.get('location'),origin+'/booster?login=complete#boost-login');
    const returned=back.headers.getSetCookie().find(x=>x.startsWith('__Host-k9-boost-browser='));
    assert.ok(returned&&/HttpOnly/.test(returned)&&/SameSite=Strict/.test(returned));
    webCookies[role]=returned.split(';')[0];

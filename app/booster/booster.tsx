@@ -11,6 +11,14 @@ import {boosterCopy} from '../../lib/i18n/booster';
 import {getLaunchData,loadTelegramSDK} from '../../lib/telegram-launch';
 
 type Lang='MM'|'EN';
+const loginNotes={
+ owner:{MM:'Telegram အတည်ပြုပြီးပါပြီ။ ဒီအကောင့်က K9 Owner ဖြစ်လို့ customer လက်ကျန်ထဲ ဝင်လို့မရပါ။ Customer အနေနဲ့ စမ်းချင်ရင် သီးသန့် Telegram account သုံးပါ။',EN:'Telegram confirmed your identity. The K9 owner account cannot open a customer balance. Use a separate Telegram account to test the customer flow.'},
+ retry:{MM:'Login အဆင့် မပြီးသေးပါ။ Chrome မှာ ပြန်စပြီး Telegram မှာ အတည်ပြုလို့ပြီးရင် စခဲ့တဲ့ Chrome tab ကို ပြန်သွားပါ။',EN:'Sign-in did not finish. Restart in Chrome and return to the same tab after confirming in Telegram.'},
+ unavailable:{MM:'Telegram Mini App မဟုတ်ဘဲ ပုံမှန် Chrome browser မှာ K9 Booster ကိုဖွင့်ပြီး ပြန်ဝင်ပါ။',EN:'Open K9 Booster in Chrome outside the Telegram Mini App and try again.'},
+ failed:{MM:'Telegram login ကို K9 website ဘက်မှာ အပြီးသတ်လို့မရသေးပါ။ စခဲ့တဲ့ Chrome tab ကနေ ပြန်စမ်းပါ။',EN:'K9 could not finish your Telegram sign-in. Try again from the same Chrome tab.'},
+};
+type LoginNote=keyof typeof loginNotes;
+
 const amount=(value:number)=>new Intl.NumberFormat('en-US').format(value);
 const headers=():Record<string,string>=>{
  const init=getLaunchData();
@@ -25,12 +33,20 @@ export default function Booster(){
  const [signedIn,setSignedIn]=useState(false),[selected,setSelected]=useState<PublicBoostService|null>(null);
  const [quantity,setQuantity]=useState(''),[link,setLink]=useState(''),[quote,setQuote]=useState<number|null>(null);
  const [review,setReview]=useState(false),[busy,setBusy]=useState<'quote'|'order'|null>(null),[error,setError]=useState('');
+ const [loginStatus,setLoginStatus]=useState<LoginNote|'complete'|null>(null),[sessionChecked,setSessionChecked]=useState(false);
  const [req,setReq]=useState(''),[refresh,setRefresh]=useState(0);
  const stage=useRef<HTMLElement>(null);
  const seeStage=useCallback(()=>requestAnimationFrame(()=>{stage.current?.scrollIntoView({block:'nearest',behavior:'instant'});stage.current?.focus({preventScroll:true});}),[]);
  const w=boosterCopy[lang];
  useEffect(()=>{
-  const f=requestAnimationFrame(()=>{try{if(localStorage.getItem('k9-language')==='EN')setLang('EN');}catch{}});
+  const f=requestAnimationFrame(()=>{
+   try{if(localStorage.getItem('k9-language')==='EN')setLang('EN');}catch{}
+   const result=new URLSearchParams(location.search).get('login');
+   if(result==='complete'||result==='owner'||result==='retry'||result==='failed'||result==='unavailable'){
+    setLoginStatus(result);
+    requestAnimationFrame(()=>document.getElementById('boost-login')?.scrollIntoView({block:'start'}));
+   }
+  });
   return ()=>cancelAnimationFrame(f);
  },[]);
  useEffect(()=>{
@@ -57,11 +73,12 @@ export default function Booster(){
    try{
     const d=await readApiResponse<{user:{isOwner:boolean}|null}>(await fetch('/api/bootstrap',{signal:controller.signal,headers:headers()}));
     if(!controller.signal.aborted){setSignedIn(Boolean(d.user&&!d.user.isOwner));if(getLaunchData()){setAccount(false);setWalletCheckout(false);setCheckout(false);}}
-   }catch{}
+   }catch{}finally{if(!controller.signal.aborted)setSessionChecked(true);}
   };
   void check(); void loadTelegramSDK().then(()=>{if(!controller.signal.aborted&&getLaunchData())void check();});
   return ()=>controller.abort();
  },[]);
+ const loginNote=loginStatus==='complete'?(sessionChecked&&!signedIn?'retry':null):loginStatus;
  const changeLang=()=>{
   const next=lang==='MM'?'EN':'MM';setLang(next);
   try{localStorage.setItem('k9-language',next);}catch{}
@@ -110,7 +127,13 @@ export default function Booster(){
    </div>
   </section>
   <p className="boost-notice"><ShieldCheck size={21} aria-hidden="true"/><span>{w.notice}</span></p>
-  {(account||walletCheckout)&&<BoosterAccount lang={lang} signedIn={signedIn} checkout={checkout} onBalance={setBalance}/>}
+  <div id="boost-login">
+   {loginNote&&<section className="boost-detail" aria-label={lang==='MM'?'Telegram ဝင်ရောက်မှု':'Telegram sign-in'}>
+    <p role="alert">{loginNotes[loginNote][lang]}</p>
+    {loginNote==='owner'&&<a className="shop-primary" href="/api/auth/login?mini=owner" target="_top">{lang==='MM'?'K9 Owner Center ဖွင့်ရန်':'Open K9 Owner Center'}</a>}
+   </section>}
+   {(account||walletCheckout)&&<BoosterAccount lang={lang} signedIn={signedIn} checkout={checkout} onBalance={setBalance}/>}
+  </div>
   <section id="boost-catalog" className="boost-catalog" aria-labelledby="boost-platform-title">
    <h2 id="boost-platform-title">{w.step1}</h2>
    <div className="boost-tabs" aria-label={w.platform}>
