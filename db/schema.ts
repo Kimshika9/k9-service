@@ -1,4 +1,5 @@
-import { sqliteTable, text, integer, index, uniqueIndex, blob, primaryKey } from 'drizzle-orm/sqlite-core';
+import {sql} from 'drizzle-orm';
+import { sqliteTable, text, integer, index, uniqueIndex, blob, primaryKey, check } from 'drizzle-orm/sqlite-core';
 export const settings = sqliteTable('settings', { key: text('key').primaryKey(), value: text('value').notNull() });
 export const services = sqliteTable('services', { id: text('id').primaryKey(), data: text('data').notNull(), updatedAt: text('updated_at').notNull() });
 export const orders = sqliteTable('orders', {
@@ -92,3 +93,17 @@ export const productPurchases = sqliteTable('product_purchases', {
   productId: text('product_id').notNull().references(() => products.id),
   deliveryType: text('delivery_type').notNull(), deliveryValue: text('delivery_value').notNull()
 });
+
+// Private Booster store credit. SQL migration also maintains integrity triggers.
+export const boosterCreditEntries = sqliteTable('booster_credit_entries', {
+ id:text('id').primaryKey().notNull(),
+ customerKey:text('customer_key').notNull(),
+ orderId:text('order_id').notNull().references(()=>orders.id),
+ kind:text('kind').notNull(),
+ delta:integer('delta').notNull(),
+ createdAt:text('created_at').notNull(),
+}, t=>[index('booster_credit_customer_ix').on(t.customerKey,t.createdAt),
+ uniqueIndex('booster_credit_order_kind_unique').on(t.orderId,t.kind),
+ check('booster_credit_kind',sql`${t.kind} IN ('topup','purchase','refund')`),
+ check('booster_credit_delta',sql`typeof(${t.delta})='integer' AND
+   ((${t.kind}='purchase' AND ${t.delta}<0) OR (${t.kind} IN ('topup','refund') AND ${t.delta}>0))`)]);

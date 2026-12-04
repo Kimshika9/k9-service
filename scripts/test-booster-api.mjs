@@ -15,12 +15,13 @@ const key='mock-booster-secret';
 const ids={owner:90001,customer:90002,other:90003};
 const pkg={service:319,type:'Default',name:'Telegram Public Channel Members',category:'Telegram Members',min:10,max:100000,rate:'6700.00'};
 const outbound=[];
+const accountMode=process.argv.includes('--account');
 let loseProviderResponse=false;
 const mf=new Miniflare({modulesRoot:root,modules:paths.map(p=>({type:'ESModule',path:path.join(root,p)})),
  compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:{DB:'booster-tests'},
  bindings:{BOT_TOKEN:token,BOT_USERNAME:'synthetic_k9_bot',OWNER_TELEGRAM_ID:String(ids.owner),K9_PUBLIC_ORIGIN:origin,SITE_URL:origin,
   TELEGRAM_WEBHOOK_SECRET:'fake-telegram-secret',KBZPAY_ENABLED:'1',KBZPAY_ACCOUNT_NAME:'Fake QA',KBZPAY_PHONE:'09000000000',
-  K9_BOOSTER_API_KEY:key,K9_BOOSTER_CHECKOUT_ENABLED:'1',K9_BOOSTER_FULFILL_ENABLED:'1'},
+  K9_BOOSTER_API_KEY:key,K9_BOOSTER_CHECKOUT_ENABLED:'1',K9_BOOSTER_FULFILL_ENABLED:'1',K9_BOOSTER_ACCOUNT_ENABLED:accountMode?'1':'0'},
  outboundService:async request=>{
   const url=new URL(request.url);
   if(url.hostname==='api.telegram.org')return Response.json({ok:true,result:{message_id:1}});
@@ -70,6 +71,44 @@ try{
  assert.deepEqual(quote.data,{total:167,quantity:10,currency:'MMK'});
  const details={serviceId:319,quantity:10,total:167,link:'https://t.me/synthetic_test_link'};
  const body={...details,requestId:randomUUID()};
+ if(accountMode){
+  assert.deepEqual((await call(null,'/api/booster/account?availability=1')).data,{enabled:true});
+  assert.equal((await call(null,'/api/booster/account')).status,401);
+  assert.equal((await call('owner','/api/booster/account')).status,403);
+  const mine=()=>call('customer','/api/booster/account');
+  assert.equal((await mine()).data.balance,0);
+  const intent={amount:250,requestId:randomUUID()};
+  const started=await call('customer','/api/booster/account','POST',intent);
+  assert.equal(started.status,201,JSON.stringify(started));
+  const id=started.data.order.id;
+  assert.equal((await call('customer','/api/booster/account','POST',intent)).data.order.id,id);
+  assert.equal((await call('other','/api/orders/'+id)).status,404);
+  assert.equal((await call('owner','/api/owner/orders','POST',{id,version:0,action:'quote',amount:300})).status,400);
+  const form=new FormData();
+  form.set('payerName','QA Person');form.set('transactionId','WALLET-QA-123');form.set('amount','250');form.set('version','0');
+  form.set('receipt',new File([new Uint8Array([137,80,78,71,13,10,26,10,3])],'test.png',{type:'image/png'}));
+  const proof=await call('customer','/api/orders/'+id+'/payment-proof','POST',form);
+  assert.equal(proof.status,201,JSON.stringify(proof));
+  assert.equal((await mine()).data.balance,0);
+  const verify={paymentId:proof.data.order.payments[0].id,version:proof.data.order.version,action:'verify',checkedInKbzPay:true,amount:250};
+  assert.equal((await call('owner','/api/owner/payments','POST',{...verify,amount:300})).status,400);
+  const ok=await call('owner','/api/owner/payments','POST',verify);
+  assert.equal(ok.status,200,JSON.stringify(ok));assert.equal(ok.data.order.status,'Done');
+  assert.equal((await mine()).data.balance,250);
+  assert.equal((await call('other','/api/booster/account')).data.balance,0);
+  assert.equal((await call('customer','/api/booster/checkout','POST',body)).status,409);
+  const simultaneous=await Promise.all([body,{...body,requestId:randomUUID()}].map(b=>call('customer','/api/booster/checkout','POST',{...b,paymentMode:'balance'})));
+  assert.deepEqual(simultaneous.map(x=>x.status).sort(),[201,409],JSON.stringify(simultaneous));
+  assert.equal((await mine()).data.balance,83);
+  const paid=simultaneous.find(x=>x.status===201).data.order.id;
+  assert.equal((await call('customer','/api/orders/'+paid)).data.order.paymentStatus,'Paid');
+  const reject=await call('owner','/api/owner/orders','POST',{id:paid,version:0,action:'reject',reason:'Synthetic pre-dispatch refund'});
+  assert.equal(reject.status,200,JSON.stringify(reject));
+  assert.equal((await mine()).data.balance,250);
+  assert.ok(!outbound.includes('add'));
+  console.log('Booster Account Worker API: authenticated deposits, exact verification, atomic checkout, safe refund and no provider orders passed.');
+ }else{
+
  assert.equal((await call(null,'/api/booster/checkout','POST',body)).status,401);
  assert.equal((await call('customer','/api/booster/checkout','POST',{...body,total:1})).status,409);
  assert.equal((await call('customer','/api/booster/checkout','POST',{...body,link:'https://t.me.example.org/other'})).status,400);
@@ -110,5 +149,6 @@ try{
  assert.deepEqual((await provider('owner',second,0)).data.fulfillment,{state:'check_manually'});
  assert.deepEqual((await provider('owner',second,0)).data.fulfillment,{state:'check_manually'});
  assert.equal(outbound.filter(s=>s==='add').length,2);
+ }
 }finally{await mf.dispose();}
 console.log('Booster Worker API: MMK pricing, signed checkout, receipt verification, owner approval, concurrency and uncertain provider outcome passed.');
