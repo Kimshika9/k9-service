@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import Ton618Hero from './ton618-hero';
 import {useRouter} from 'next/navigation';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {ArrowLeft,ArrowRight,ArrowUpRight,Check,Orbit,Search,ShieldCheck,Zap} from 'lucide-react';
@@ -95,7 +96,7 @@ export default function Booster(){
    <button type="button" className="shop-secondary" onClick={changeLang}>{lang==='MM'?'English':'မြန်မာ'}</button></div>
   </header>
   <section className="boost-hero" aria-labelledby="boost-title">
-   <div className="boost-atmosphere" aria-hidden="true"><i/><i/><i/></div>
+   <div className="boost-atmosphere" aria-hidden="true"/><Ton618Hero/>
    <div className="boost-hero-copy"><p className="boost-tag"><Orbit size={20} aria-hidden="true"/>{w.tag}</p><h1 id="boost-title">{boosterName}</h1><p>{w.intro}</p>
     <a className="shop-primary boost-main-action" href="#boost-catalog">{w.browse}<ArrowRight size={19} aria-hidden="true"/></a>
    </div>
