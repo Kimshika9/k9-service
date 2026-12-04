@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHmac,randomUUID} from 'node:crypto';
+import {createHash,createHmac,generateKeyPairSync,randomUUID,sign} from 'node:crypto';
 import {createRequire} from 'node:module';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -9,7 +9,12 @@ const {Miniflare}=require(require.resolve('miniflare',{paths:[path.dirname(requi
 const root=path.resolve('dist/server');
 const paths=(await fs.readdir(root,{recursive:true})).filter(p=>/\.(?:m?js)$/.test(p))
  .sort((a,b)=>a==='index.js'?-1:b==='index.js'?1:a.localeCompare(b));
-const origin='https://k9.test';
+const accountMode=process.argv.includes('--account');
+const origin=accountMode?'https://k9digital.shop':'https://k9.test';
+const oidcId='123450',oidcSecret='entirely-synthetic-oidc-secret',webCookies={};
+const oidc=generateKeyPairSync('rsa',{modulusLength:2048});
+const logins=new Map();
+const base64=(object)=>Buffer.from(JSON.stringify(object)).toString('base64url');
 const token='12345:mock-telegram-test';
 const key='mock-booster-secret';
 const ids={owner:90001,customer:90002,other:90003};
@@ -20,9 +25,21 @@ const mf=new Miniflare({modulesRoot:root,modules:paths.map(p=>({type:'ESModule',
  compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:{DB:'booster-tests'},
  bindings:{BOT_TOKEN:token,BOT_USERNAME:'synthetic_k9_bot',OWNER_TELEGRAM_ID:String(ids.owner),K9_PUBLIC_ORIGIN:origin,SITE_URL:origin,
   TELEGRAM_WEBHOOK_SECRET:'fake-telegram-secret',KBZPAY_ENABLED:'1',KBZPAY_ACCOUNT_NAME:'Fake QA',KBZPAY_PHONE:'09000000000',
-  K9_BOOSTER_API_KEY:key,K9_BOOSTER_CHECKOUT_ENABLED:'1',K9_BOOSTER_FULFILL_ENABLED:'1'},
+  K9_BOOSTER_API_KEY:key,K9_BOOSTER_CHECKOUT_ENABLED:'1',K9_BOOSTER_FULFILL_ENABLED:'1',K9_BOOSTER_ACCOUNT_ENABLED:accountMode?'1':'0',K9_BOOSTER_WEB_CLIENT_ID:oidcId,K9_BOOSTER_WEB_CLIENT_SECRET:oidcSecret},
  outboundService:async request=>{
   const url=new URL(request.url);
+  if(url.hostname==='oauth.telegram.org'){
+   if(url.pathname==='/.well-known/jwks.json')return Response.json({keys:[{...oidc.publicKey.export({format:'jwk'}),kid:'test-rsa',alg:'RS256'}]});
+   assert.equal(url.pathname,'/token');
+   assert.equal(request.headers.get('authorization'),'Basic '+Buffer.from(oidcId+':'+oidcSecret).toString('base64'));
+   const body=new URLSearchParams(await request.text()),record=logins.get(body.get('code'));
+   if(!record)return Response.json({error:'invalid_grant'},{status:400});
+   logins.delete(body.get('code'));
+   assert.equal(record.challenge,createHash('sha256').update(body.get('code_verifier')).digest('base64url'));
+   const now=Math.floor(Date.now()/1000);
+   const msg=base64({alg:'RS256',kid:'test-rsa'})+'.'+base64({iss:'https://oauth.telegram.org',aud:oidcId,sub:'qa:'+record.id,id:record.id,name:'QA',iat:now,exp:now+600});
+   return Response.json({id_token:msg+'.'+sign('sha256',Buffer.from(msg),oidc.privateKey).toString('base64url')});
+  }
   if(url.hostname==='api.telegram.org')return Response.json({ok:true,result:{message_id:1}});
   assert.equal(url.href,'https://socialboostmm.com/api/v2');
   const params=new URLSearchParams(await request.text());
@@ -48,7 +65,7 @@ function signed(id){
  return p.toString();
 }
 async function call(role,route,method='GET',data){
- const headers=new Headers();if(role)headers.set('x-telegram-init-data',signed(ids[role]));
+ const headers=new Headers();if(role&&webCookies[role])headers.set('cookie',webCookies[role]);else if(role)headers.set('x-telegram-init-data',signed(ids[role]));
  let body;
  if(data instanceof FormData){const serialized=new Request(origin+route,{method,body:data});headers.set('Content-Type',serialized.headers.get('Content-Type'));body=await serialized.arrayBuffer();}
  else if(data){headers.set('Content-Type','application/json');body=JSON.stringify(data);}
@@ -70,6 +87,59 @@ try{
  assert.deepEqual(quote.data,{total:167,quantity:10,currency:'MMK'});
  const details={serviceId:319,quantity:10,total:167,link:'https://t.me/synthetic_test_link'};
  const body={...details,requestId:randomUUID()};
+ if(accountMode){
+  assert.deepEqual((await call(null,'/api/booster/account?availability=1')).data,{enabled:true});
+  assert.equal((await call(null,'/api/booster/account')).status,401);
+  assert.equal((await call('owner','/api/booster/account')).status,401);
+  assert.equal((await call('customer','/api/booster/account')).status,401);
+  assert.deepEqual((await call('customer','/api/booster/account?availability=1')).data,{enabled:false});
+  for(const role of ['customer','other']){
+   const open=await mf.dispatchFetch(origin+'/api/auth/booster-web',{redirect:'manual'});
+   const url=new URL(open.headers.get('location')),cookie=open.headers.getSetCookie()[0].split(';')[0];
+   assert.equal(url.origin,'https://oauth.telegram.org');
+   const code=randomUUID();logins.set(code,{id:ids[role],challenge:url.searchParams.get('code_challenge')});
+   const close=(state)=>mf.dispatchFetch(origin+'/api/auth/booster-web/callback?code='+code+'&state='+state,{redirect:'manual',headers:{cookie}});
+   if(role==='customer')assert.match((await close('wrong-state')).headers.get('location'),/login=failed/);
+   const back=await close(url.searchParams.get('state'));
+   assert.equal(back.headers.get('location'),origin+'/booster');
+   const returned=back.headers.getSetCookie().find(x=>x.startsWith('__Host-k9-boost-browser='));
+   assert.ok(returned&&/HttpOnly/.test(returned)&&/SameSite=Strict/.test(returned));
+   webCookies[role]=returned.split(';')[0];
+  }
+  const mine=()=>call('customer','/api/booster/account');
+  assert.equal((await mine()).data.balance,0);
+  const intent={amount:250,requestId:randomUUID()};
+  const started=await call('customer','/api/booster/account','POST',intent);
+  assert.equal(started.status,201,JSON.stringify(started));
+  const id=started.data.order.id;
+  assert.equal((await call('customer','/api/booster/account','POST',intent)).data.order.id,id);
+  assert.equal((await call('other','/api/orders/'+id)).status,404);
+  assert.equal((await call('owner','/api/owner/orders','POST',{id,version:0,action:'quote',amount:300})).status,400);
+  const form=new FormData();
+  form.set('payerName','QA Person');form.set('transactionId','WALLET-QA-123');form.set('amount','250');form.set('version','0');
+  form.set('receipt',new File([new Uint8Array([137,80,78,71,13,10,26,10,3])],'test.png',{type:'image/png'}));
+  const proof=await call('customer','/api/orders/'+id+'/payment-proof','POST',form);
+  assert.equal(proof.status,201,JSON.stringify(proof));
+  assert.equal((await mine()).data.balance,0);
+  const verify={paymentId:proof.data.order.payments[0].id,version:proof.data.order.version,action:'verify',checkedInKbzPay:true,amount:250};
+  assert.equal((await call('owner','/api/owner/payments','POST',{...verify,amount:300})).status,400);
+  const ok=await call('owner','/api/owner/payments','POST',verify);
+  assert.equal(ok.status,200,JSON.stringify(ok));assert.equal(ok.data.order.status,'Done');
+  assert.equal((await mine()).data.balance,250);
+  assert.equal((await call('other','/api/booster/account')).data.balance,0);
+  assert.equal((await call('customer','/api/booster/checkout','POST',body)).status,409);
+  const simultaneous=await Promise.all([body,{...body,requestId:randomUUID()}].map(b=>call('customer','/api/booster/checkout','POST',{...b,paymentMode:'balance'})));
+  assert.deepEqual(simultaneous.map(x=>x.status).sort(),[201,409],JSON.stringify(simultaneous));
+  assert.equal((await mine()).data.balance,83);
+  const paid=simultaneous.find(x=>x.status===201).data.order.id;
+  assert.equal((await call('customer','/api/orders/'+paid)).data.order.paymentStatus,'Paid');
+  const reject=await call('owner','/api/owner/orders','POST',{id:paid,version:0,action:'reject',reason:'Synthetic pre-dispatch refund'});
+  assert.equal(reject.status,200,JSON.stringify(reject));
+  assert.equal((await mine()).data.balance,250);
+  assert.ok(!outbound.includes('add'));
+  console.log('Booster Account Worker API: authenticated deposits, exact verification, atomic checkout, safe refund and no provider orders passed.');
+ }else{
+
  assert.equal((await call(null,'/api/booster/checkout','POST',body)).status,401);
  assert.equal((await call('customer','/api/booster/checkout','POST',{...body,total:1})).status,409);
  assert.equal((await call('customer','/api/booster/checkout','POST',{...body,link:'https://t.me.example.org/other'})).status,400);
@@ -110,5 +180,6 @@ try{
  assert.deepEqual((await provider('owner',second,0)).data.fulfillment,{state:'check_manually'});
  assert.deepEqual((await provider('owner',second,0)).data.fulfillment,{state:'check_manually'});
  assert.equal(outbound.filter(s=>s==='add').length,2);
+ }
 }finally{await mf.dispose();}
 console.log('Booster Worker API: MMK pricing, signed checkout, receipt verification, owner approval, concurrency and uncertain provider outcome passed.');

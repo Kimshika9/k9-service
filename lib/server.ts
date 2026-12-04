@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import {boosterWebIdentity} from './booster-web-login';
 import {isLegacyMasterPrompt} from './product-types';
 import { verifyTelegramInitData } from './telegram-auth';
 import { publicOrigin } from './readiness';
@@ -21,7 +22,7 @@ export async function actor(request:Request) {
   const u=await verifyTelegramInitData(init,token);if(!u)throw new ApiError(401,'Telegram verification expired. Please reopen the Mini App from the bot.');
   return {key:`tg:${u.id}`,name:[u.first_name,u.last_name].filter(Boolean).join(' '),contact:u.username?`@${u.username}`:String(u.id),telegram:String(u.id),isOwner:String(u.id)===runtime().OWNER_TELEGRAM_ID};
  }
- return null;
+ return boosterWebIdentity(request);
 }
 export type Actor=NonNullable<Awaited<ReturnType<typeof actor>>>;
 export async function customer(request:Request){const a=await actor(request);if(!a)throw new ApiError(401,'Sign in to manage your orders.');if(a.isOwner)throw new ApiError(403,'Owner accounts manage customer orders from /owner and cannot place customer orders.');return a;}

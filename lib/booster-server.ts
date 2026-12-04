@@ -3,6 +3,8 @@ import {and,eq,gte} from 'drizzle-orm';
 import {getDb} from '../db';
 import {orders,orderEvents} from '../db/schema';
 import {getPaymentConfig} from './payment-config';
+import {boosterAccountEnabled,assertBoosterAccountReady} from './booster-account';
+import {boosterAccountSource} from './booster-account-config';
 import {ApiError,type Actor} from './server';
 import {boostCall,loadBoostServices} from './booster-provider';
 import {boosterId,boosterName,boostPrice,boostSnapshot,boostTarget,type BoostService,type PublicBoostService,type BoostSnapshot} from './booster-model';
@@ -44,8 +46,11 @@ export async function buyBoost(a:Actor,b:Record<string,unknown>){
   if(existing.customerKey!==a.key||existing.serviceId!==boosterId)throw new ApiError(409,'Reopen the order form.');
   return {id};
  }
- const payment=await getPaymentConfig();
- if(!payment.enabled)throw new ApiError(503,'KBZPay checkout is temporarily unavailable.');
+ const account=boosterAccountEnabled();
+ if(account){
+  if(b.paymentMode!=='balance')throw new ApiError(409,'Review the updated Booster balance payment before confirming.');
+  await assertBoosterAccountReady();
+ }else if(!(await getPaymentConfig()).enabled)throw new ApiError(503,'KBZPay checkout is temporarily unavailable.');
  const q=await quoteBoost(b);
  if(q.total!==b.total)throw new ApiError(409,'The price changed. Get a new quote before confirming.');
  const link=boostTarget(b.link,q.service.platform);
@@ -53,16 +58,17 @@ export async function buyBoost(a:Actor,b:Record<string,unknown>){
  const recent=await db.select({id:orders.id}).from(orders).where(and(eq(orders.customerKey,a.key),gte(orders.createdAt,new Date(Date.now()-60000).toISOString()))).limit(5);
  if(recent.length>=5)throw new ApiError(429,'Please wait a minute before creating another order.');
  const snapshot:BoostSnapshot={...q,boosterOrder:true};
- const now=new Date().toISOString(),status='Pending Payment';
+ const now=new Date().toISOString(),status=account?'Approved':'Pending Payment';
  try{
   await db.batch([
    db.insert(orders).values({id,customerKey:a.key,customer:a.name||a.contact,contact:a.contact,serviceId:boosterId,
     serviceName:boosterName+' · '+q.service.name,serviceSnapshot:JSON.stringify(snapshot),amount:q.total,currency:'MMK',
-    details:q.service.platform+' · '+q.quantity.toLocaleString('en-US')+' × '+q.service.name,reference:link,source:boosterName,
+    details:q.service.platform+' · '+q.quantity.toLocaleString('en-US')+' × '+q.service.name,reference:link,source:account?boosterAccountSource:boosterName,paymentStatus:account?'Paid':'Unpaid',
     status,history:JSON.stringify([{status,at:now}]),telegramChat:a.telegram,notification:'pending',createdAt:now,updatedAt:now}),
-   db.insert(orderEvents).values({id:crypto.randomUUID(),orderId:id,actorId:a.key,actorRole:'customer',event:'created',fromStatus:'',toStatus:status,createdAt:now}),
+   db.insert(orderEvents).values({id:crypto.randomUUID(),orderId:id,actorId:a.key,actorRole:'customer',event:account?'booster_balance_paid':'created',fromStatus:'',toStatus:status,createdAt:now}),
   ]);
  }catch(cause){
+  if(cause instanceof Error&&/BOOSTER_INSUFFICIENT_BALANCE/.test(cause.message))throw new ApiError(409,'Not enough K9 Booster balance.');
   const found=await db.select().from(orders).where(eq(orders.id,id)).get();
   if(found?.customerKey!==a.key||found.serviceId!==boosterId)throw cause;
  }
