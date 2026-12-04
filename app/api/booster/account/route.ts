@@ -1,4 +1,4 @@
-import {boosterAccountEnabled,boosterBalance,startTopUp} from '../../../../lib/booster-account';
+import {boosterAccountEnabled,boosterNewTopUpsPaused,boosterBalance,startTopUp} from '../../../../lib/booster-account';
 import {boosterWebIdentity,boosterWebReady,standaloneBooster} from '../../../../lib/booster-web-login';
 import {ApiError,error,json,readBody} from '../../../../lib/server';
 
@@ -8,7 +8,7 @@ async function webCustomer(r:Request){
  return a;
 }
 export async function GET(request:Request){
- if(new URL(request.url).searchParams.get('availability')==='1')return json({enabled:boosterAccountEnabled()&&boosterWebReady()&&standaloneBooster(request)});
+ if(new URL(request.url).searchParams.get('availability')==='1')return json({enabled:boosterAccountEnabled()&&boosterWebReady()&&standaloneBooster(request),newTopUpsPaused:boosterNewTopUpsPaused()});
  try{return json(await boosterBalance(await webCustomer(request)));}catch(e){return error(e);}
 }
 export async function POST(request:Request){

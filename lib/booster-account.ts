@@ -6,8 +6,10 @@ import {ApiError,type Actor} from './server';
 import {getPaymentConfig} from './payment-config';
 import {boosterTopUpId} from './booster-account-config';
 
-const cfg=env as Cloudflare.Env&{K9_BOOSTER_ACCOUNT_ENABLED?:string};
+const cfg=env as Cloudflare.Env&{K9_BOOSTER_ACCOUNT_ENABLED?:string;K9_BOOSTER_NEW_TOPUPS_PAUSED?:string};
 export const boosterAccountEnabled=()=>cfg.K9_BOOSTER_ACCOUNT_ENABLED==='1';
+// An explicit '0' is required to resume new deposits. Existing orders do not use this flag.
+export const boosterNewTopUpsPaused=()=>cfg.K9_BOOSTER_NEW_TOPUPS_PAUSED!=='0';
 export async function assertBoosterAccountReady(){
  if(!cfg.DB)throw new ApiError(503,'Booster balance storage is not ready.');
  try{
@@ -23,7 +25,7 @@ export async function boosterBalance(a:Actor){
     AND status IN ('Pending Payment','Pending Approval','On Hold') ORDER BY created_at DESC LIMIT 5`).bind(a.key,boosterTopUpId).all<{id:string;amount:number;status:string}>(),
   getPaymentConfig()
  ]);
- return {balance:balance?.balance??0,currency:'MMK',pending:pending.results,topUpEnabled:pay.enabled};
+ return {balance:balance?.balance??0,currency:'MMK',pending:pending.results,topUpEnabled:pay.enabled&&!boosterNewTopUpsPaused()};
 }
 export async function startTopUp(a:Actor,b:Record<string,unknown>){
  if(!boosterAccountEnabled()||a.isOwner)throw new ApiError(403,'Booster accounts are not open.');
@@ -38,6 +40,7 @@ export async function startTopUp(a:Actor,b:Record<string,unknown>){
   if(prior.customerKey!==a.key||prior.serviceId!==boosterTopUpId||prior.amount!==amount)throw new ApiError(409,'Please reopen the deposit form.');
   return {id};
  }
+ if(boosterNewTopUpsPaused())throw new ApiError(503,'New K9 Booster top-ups are temporarily paused. Existing top-ups can still be reviewed.');
  if(!(await getPaymentConfig()).enabled)throw new ApiError(503,'KBZPay deposits are unavailable.');
  const recent=await db.select({id:orders.id}).from(orders).where(and(eq(orders.customerKey,a.key),
   eq(orders.serviceId,boosterTopUpId),gte(orders.createdAt,new Date(Date.now()-60_000).toISOString()))).limit(3);

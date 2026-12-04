@@ -6,12 +6,12 @@ const copy={
  MM:{title:'Booster လက်ကျန်',signIn:'Telegram ဖြင့် ဝင်ရန်',needLogin:'လက်ကျန်ကြည့်ရန် Telegram နဲ့ ဝင်ပါ။',
   pending:'မပြီးသေးသော ငွေသွင်းမှုများ',amount:'ငွေသွင်းမည့်ပမာဏ (ကျပ်)',deposit:'KBZPay ဖြင့် ငွေသွင်းရန်',
   notice:'အမှန်တကယ် ငွေဝင်ပြီးမှ owner က အတည်ပြုပေးပါမယ်။ Booster မှာပဲ သုံးနိုင်ပါတယ်။',
-  closed:'Package ဝယ်တာ မဖွင့်သေးပါ။ အခုဖြည့်ထားတဲ့ လက်ကျန်ကို checkout ဖွင့်ပြီးမှ သုံးနိုင်ပါမယ်။',unavailable:'အခု KBZPay ငွေသွင်းမှု မရနိုင်သေးပါ။',load:'လက်ကျန် စစ်နေပါတယ်…',retry:'ပြန်စစ်ရန်',
+  closed:'Package ဝယ်တာ မဖွင့်သေးပါ။ အခုဖြည့်ထားတဲ့ လက်ကျန်ကို checkout ဖွင့်ပြီးမှ သုံးနိုင်ပါမယ်။',unavailable:'ငွေသွင်းမှုအသစ် ခေတ္တရပ်ထားပါတယ်။ ရှိပြီးသား ငွေသွင်းမှုကို အောက်မှာ ဆက်ကြည့်နိုင်ပါတယ်။',load:'လက်ကျန် စစ်နေပါတယ်…',retry:'ပြန်စစ်ရန်',
   error:'လုပ်ဆောင်ချက် မအောင်မြင်ပါ။ ထပ်မံငွေလွှဲမလုပ်ခင် အော်ဒါကို ပြန်စစ်ပါ။',continue:'ဆက်လုပ်ရန်'},
  EN:{title:'Booster balance',signIn:'Sign in with Telegram',needLogin:'Sign in with Telegram to see your balance.',
   pending:'Pending top-ups',amount:'Top-up amount (MMK)',deposit:'Top up with KBZPay',
   notice:'Your balance updates after K9 verifies the deposit. This credit is for Booster only.',
-  closed:'Package checkout is closed. Credit cannot be spent until checkout opens.',unavailable:'KBZPay top-ups are not available right now.',load:'Checking your balance…',retry:'Refresh balance',
+  closed:'Package checkout is closed. Credit cannot be spent until checkout opens.',unavailable:'New top-ups are temporarily unavailable. You can still continue any existing top-up listed below.',load:'Checking your balance…',retry:'Refresh balance',
   error:'That didn’t work. Check your orders before making another transfer.',continue:'Continue'},
 };
 export type BoosterAccountData={balance:number;topUpEnabled:boolean;pending:{id:string;status:string;amount:number}[]};
