@@ -11,6 +11,7 @@ const paths=(await fs.readdir(root,{recursive:true})).filter(p=>/\.(?:m?js)$/.te
  .sort((a,b)=>a==='index.js'?-1:b==='index.js'?1:a.localeCompare(b));
 const accountMode=process.argv.includes('--account');
 const paused=process.argv.includes('--paused');
+const instant=process.argv.includes('--instant');
 const origin=accountMode?'https://k9digital.shop':'https://k9.test';
 const oidcId='123450',oidcSecret='entirely-synthetic-oidc-secret',webCookies={};
 const oidc=generateKeyPairSync('rsa',{modulusLength:2048});
@@ -26,7 +27,7 @@ const mf=new Miniflare({modulesRoot:root,modules:paths.map(p=>({type:'ESModule',
  compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:{DB:'booster-tests'},
  bindings:{BOT_TOKEN:token,BOT_USERNAME:'synthetic_k9_bot',OWNER_TELEGRAM_ID:String(ids.owner),K9_PUBLIC_ORIGIN:origin,SITE_URL:origin,
   TELEGRAM_WEBHOOK_SECRET:'fake-telegram-secret',KBZPAY_ENABLED:'1',KBZPAY_ACCOUNT_NAME:'Fake QA',KBZPAY_PHONE:'09000000000',
-  K9_BOOSTER_API_KEY:key,K9_BOOSTER_CHECKOUT_ENABLED:'1',K9_BOOSTER_FULFILL_ENABLED:'1',K9_BOOSTER_ACCOUNT_ENABLED:accountMode?'1':'0',K9_BOOSTER_WEB_CLIENT_ID:oidcId,K9_BOOSTER_WEB_CLIENT_SECRET:oidcSecret,...(paused?{}:{K9_BOOSTER_NEW_TOPUPS_PAUSED:'0'})},
+  K9_BOOSTER_API_KEY:key,K9_BOOSTER_CHECKOUT_ENABLED:'1',K9_BOOSTER_INSTANT_BUY:instant?'1':'0',K9_BOOSTER_FULFILL_ENABLED:'1',K9_BOOSTER_ACCOUNT_ENABLED:accountMode?'1':'0',K9_BOOSTER_WEB_CLIENT_ID:oidcId,K9_BOOSTER_WEB_CLIENT_SECRET:oidcSecret,...(paused?{}:{K9_BOOSTER_NEW_TOPUPS_PAUSED:'0'})},
  outboundService:async request=>{
   const url=new URL(request.url);
   if(url.hostname==='oauth.telegram.org'){
@@ -82,7 +83,7 @@ try{
  const login=await mf.dispatchFetch(origin+'/api/auth/login?mini=booster',{redirect:'manual'});
  assert.equal(login.headers.get('location'),'https://t.me/synthetic_k9_bot?start=booster');
  const catalog=await call(null,'/api/booster');
- assert.equal(catalog.status,200,JSON.stringify(catalog));assert.equal(catalog.data.services[0].id,319);
+ assert.equal(catalog.status,200,JSON.stringify(catalog));assert.equal(catalog.data.services[0].id,319);assert.equal(catalog.data.instantBuy,instant&&accountMode);
  assert.doesNotMatch(JSON.stringify(catalog),/rateUnits|mock-booster-secret|20000/);
  const quote=await call(null,'/api/booster/quote','POST',{serviceId:319,quantity:10});
  assert.deepEqual(quote.data,{total:167,quantity:10,currency:'MMK'});
@@ -143,6 +144,36 @@ try{
   assert.equal((await mine()).data.balance,250);
   assert.equal((await call('other','/api/booster/account')).data.balance,0);
   assert.equal((await call('customer','/api/booster/checkout','POST',body)).status,409);
+  if(instant){
+   assert.equal((await call(null,'/api/booster/checkout','POST',{...body,paymentMode:'balance'})).status,401);
+   assert.equal((await call('other','/api/booster/checkout','POST',{...body,paymentMode:'balance'})).status,409);
+   assert.equal((await call('customer','/api/booster/checkout','POST',{...body,paymentMode:'balance',total:166})).status,409);
+   assert.equal((await call('customer','/api/booster/checkout','POST',{...body,paymentMode:'balance',link:'https://example.org'})).status,400);
+   assert.ok(!outbound.includes('add'));
+   const orderBody={...body,paymentMode:'balance'};
+   if(paused)loseProviderResponse=true;
+   const calls=await Promise.all([call('customer','/api/booster/checkout','POST',orderBody),call('customer','/api/booster/checkout','POST',orderBody)]);
+   assert.deepEqual(calls.map(x=>x.status),[201,201],JSON.stringify(calls));
+   assert.equal((await call('customer','/api/booster/checkout','POST',{...orderBody,requestId:randomUUID()})).status,409);
+   const paid='K9-'+body.requestId;
+   assert.equal(calls[0].data.order.id,paid);assert.equal(calls[1].data.order.id,paid);
+   assert.equal((await call('other','/api/booster/checkout','POST',orderBody)).status,409);
+   const replay=await call('customer','/api/booster/checkout','POST',orderBody);
+   assert.deepEqual(replay.data.order,{id:paid,dispatch:paused?'check_manually':'submitted'});
+   assert.equal((await mine()).data.balance,83);
+   assert.equal(outbound.filter(x=>x==='add').length,1);
+   const order=(await call('customer','/api/orders/'+paid)).data.order;
+   assert.equal(order.status,paused?'Approved':'Processing');
+   assert.equal(order.paymentStatus,'Paid');
+   assert.doesNotMatch(JSON.stringify(replay.data),/3434|mock-booster-secret|markup/);
+   const manual=await call('owner','/api/owner/booster','POST',{id:paid,version:order.version,confirmProviderCharge:true});
+   assert.equal(manual.data.fulfillment.state,paused?'check_manually':'submitted');
+   assert.equal(outbound.filter(x=>x==='add').length,1);
+   const reject=await call('owner','/api/owner/orders','POST',{id:paid,version:order.version,action:'reject',reason:'Synthetic retry must not refund'});
+   assert.equal(reject.status,paused?409:400,JSON.stringify(reject));
+   assert.equal((await mine()).data.balance,83);
+   console.log('Instant KBZPay-wallet checkout: authorization, atomic debit, provider outcome and duplicate prevention passed.');
+  }else{
   const simultaneous=await Promise.all([body,{...body,requestId:randomUUID()}].map(b=>call('customer','/api/booster/checkout','POST',{...b,paymentMode:'balance'})));
   assert.deepEqual(simultaneous.map(x=>x.status).sort(),[201,409],JSON.stringify(simultaneous));
   assert.equal((await mine()).data.balance,83);
@@ -153,6 +184,7 @@ try{
   assert.equal((await mine()).data.balance,250);
   assert.ok(!outbound.includes('add'));
   console.log('Booster Account Worker API: authenticated deposits, exact verification, atomic checkout, safe refund and no provider orders passed.');
+  }
  }else{
 
  assert.equal((await call(null,'/api/booster/checkout','POST',body)).status,401);

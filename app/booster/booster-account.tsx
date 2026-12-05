@@ -19,7 +19,7 @@ const headers=()=>({'Content-Type':'application/json'});
 const track=(id:string)=>'/?track='+encodeURIComponent(id)+'#orders';
 const format=(x:number)=>x.toLocaleString('en-US');
 
-export function BoosterAccount({lang,signedIn,checkout,onBalance}:{lang:'MM'|'EN';signedIn:boolean;checkout:boolean;onBalance:(balance:number|null)=>void}){
+export function BoosterAccount({lang,signedIn,checkout,onBalance,refreshKey}:{lang:'MM'|'EN';signedIn:boolean;checkout:boolean;onBalance:(balance:number|null)=>void;refreshKey?:string}){
  const t=copy[lang],[data,setData]=useState<BoosterAccountData|null>(null),[amount,setAmount]=useState(''),[error,setError]=useState(false),[busy,setBusy]=useState(false),[seq,check]=useState(0);
  const pendingId=useRef<{amount:number;id:string}|null>(null);
  useEffect(()=>{
@@ -33,7 +33,7 @@ export function BoosterAccount({lang,signedIn,checkout,onBalance}:{lang:'MM'|'EN
   }
   void refresh(); addEventListener('focus',refresh);
   return ()=>{c.abort();removeEventListener('focus',refresh);};
- },[signedIn,onBalance,seq]);
+ },[signedIn,onBalance,seq,refreshKey]);
  async function start(e:FormEvent){
   e.preventDefault();
   const value=Number(amount);

@@ -21,6 +21,7 @@ export default function Booster(){
  const [lang,setLang]=useState<Lang>('MM'),[platform,setPlatform]=useState<BoostPlatform>('TikTok');
  const [all,setAll]=useState<PublicBoostService[]>([]),[query,setQuery]=useState(''),[limit,setLimit]=useState(6);
  const [catalog,setCatalog]=useState<'loading'|'ready'|'error'>('loading'),[checkout,setCheckout]=useState(false);
+ const [instant,setInstant]=useState(false),[receipt,setReceipt]=useState<{id:string;dispatch:'submitted'|'confirming'|'check_manually'}|null>(null);
  const [account,setAccount]=useState(false),[walletCheckout,setWalletCheckout]=useState(false),[balance,setBalance]=useState<number|null>(null);
  const [signedIn,setSignedIn]=useState(false),[selected,setSelected]=useState<PublicBoostService|null>(null);
  const [quantity,setQuantity]=useState(''),[link,setLink]=useState(''),[quote,setQuote]=useState<number|null>(null);
@@ -37,9 +38,9 @@ export default function Booster(){
   const controller=new AbortController();
   void (async()=>{
    try{
-    const d=await readApiResponse<{services:PublicBoostService[];checkoutEnabled:boolean;accountEnabled?:boolean}>(await fetch('/api/booster',{signal:controller.signal}));
+    const d=await readApiResponse<{services:PublicBoostService[];checkoutEnabled:boolean;accountEnabled?:boolean;instantBuy?:boolean}>(await fetch('/api/booster',{signal:controller.signal}));
     if(controller.signal.aborted)return;
-    setAll(d.services);setCheckout(d.checkoutEnabled);setWalletCheckout(d.accountEnabled===true);setCatalog('ready');
+    setAll(d.services);setCheckout(d.checkoutEnabled);setWalletCheckout(d.accountEnabled===true);setInstant(d.instantBuy===true);setCatalog('ready');
     setPlatform(p=>d.services.some(x=>x.platform===p)?p:d.services[0]?.platform||p);
    }catch{if(!controller.signal.aborted)setCatalog('error');}
   })();
@@ -68,7 +69,7 @@ export default function Booster(){
  };
  const items=all.filter(s=>s.platform===platform&&`${s.name} ${s.category}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
  function choose(s:PublicBoostService){
-  setSelected(s);setQuantity(String(s.min));setLink('');setQuote(null);setReview(false);setError('');setReq(crypto.randomUUID());seeStage();
+  setReceipt(null);setSelected(s);setQuantity(String(s.min));setLink('');setQuote(null);setReview(false);setError('');setReq(crypto.randomUUID());seeStage();
  }
  async function getQuote(e:FormEvent){
   e.preventDefault();if(!selected||busy)return;
@@ -87,11 +88,13 @@ export default function Booster(){
   if(!target){setError(w.verifyLink);return;}
   setError('');setBusy('order');
   try{
-   const d=await readApiResponse<{order:{id:string}}>(await fetch('/api/booster/checkout',{method:'POST',headers:headers(),body:
+   const d=await readApiResponse<{order:{id:string;dispatch?:'submitted'|'confirming'|'check_manually'}}>(await fetch('/api/booster/checkout',{method:'POST',headers:headers(),body:
     JSON.stringify({serviceId:selected.id,quantity:Number(quantity),total:quote,link:target,requestId:req,paymentMode:walletCheckout?'balance':'receipt'})}));
    if(!/^K9-[a-f0-9-]{36}$/.test(d.order?.id))throw new Error();
-   router.push('/?track='+encodeURIComponent(d.order.id)+'#orders');
-  }catch{setError(w.checkoutFail);}finally{setBusy(null);}
+   if(d.order.dispatch){
+    setReceipt({id:d.order.id,dispatch:d.order.dispatch});setSelected(null);setReview(false);setQuote(null);setBalance(null);seeStage();
+   }else router.push('/?track='+encodeURIComponent(d.order.id)+'#orders');
+  }catch{setError(instant?w.instantFail:w.checkoutFail);}finally{setBusy(null);}
  }
  function resetQuote(){
   setQuote(null);setReview(false);setError('');
@@ -110,7 +113,7 @@ export default function Booster(){
    </div>
   </section>
   <p className="boost-notice"><ShieldCheck size={21} aria-hidden="true"/><span>{w.notice}</span></p>
-  {(account||walletCheckout)&&<BoosterAccount lang={lang} signedIn={signedIn} checkout={checkout} onBalance={setBalance}/>}
+  {(account||walletCheckout)&&<BoosterAccount lang={lang} signedIn={signedIn} checkout={checkout} onBalance={setBalance} refreshKey={receipt?.id}/>}
   <section id="boost-catalog" className="boost-catalog" aria-labelledby="boost-platform-title">
    <h2 id="boost-platform-title">{w.step1}</h2>
    <div className="boost-tabs" aria-label={w.platform}>
@@ -131,6 +134,11 @@ export default function Booster(){
     {items.length>limit&&<button type="button" className="shop-secondary" onClick={()=>setLimit(n=>n+6)}>{w.more}</button>}
    </>}
   </section>
+  {receipt&&<section className="boost-detail" ref={stage} tabIndex={-1} aria-labelledby="boost-receipt-title">
+   <h2 id="boost-receipt-title">{w.savedOrder}</h2>
+   <p role="status">{receipt.dispatch==='submitted'?w.sentOrder:receipt.dispatch==='confirming'?w.confirmingOrder:w.checkOrder}</p>
+   <Link className="shop-primary" href={'/?track='+encodeURIComponent(receipt.id)+'#orders'}>{w.trackOrder}<ArrowRight size={18} aria-hidden="true"/></Link>
+  </section>}
   {selected&&<section className="boost-detail" ref={stage} tabIndex={-1} aria-labelledby="boost-detail-title">
    <h2 id="boost-detail-title">{review?w.review:w.step2}</h2><h3>{selected.name}</h3>
    {!review?<form onSubmit={getQuote} className="boost-form">
@@ -146,10 +154,10 @@ export default function Booster(){
    </form>:<>
     <dl className="boost-review"><div><dt>{w.platform}</dt><dd>{selected.platform}</dd></div><div><dt>{w.number}</dt><dd>{amount(Number(quantity))}</dd></div>
      <div><dt>{w.link}</dt><dd>{link}</dd></div><div><dt>{w.priceLabel}</dt><dd>{amount(quote??0)} {w.currency}</dd></div></dl>
-    <p>{!walletCheckout?w.payNote:lang==='MM'?'အတည်ပြုလိုက်ရင် Booster လက်ကျန်ထဲက ဖြတ်ပါမယ်။':'Confirming will use your K9 Booster balance.'}</p>
+    <p>{!walletCheckout?w.payNote:instant?w.instantNote:lang==='MM'?'အတည်ပြုလိုက်ရင် Booster လက်ကျန်ထဲက ဖြတ်ပါမယ်။':'Confirming will use your K9 Booster balance.'}</p>
     {walletCheckout&&balance!==null&&quote!==null&&balance<quote&&<p><a className="shop-secondary" href="#boost-account">{lang==='MM'?'လက်ကျန်မလောက်ပါ။ ငွေဖြည့်ရန်':'Insufficient balance. Add funds'}</a></p>}
     <div className="boost-review-actions"><button type="button" className="shop-secondary" disabled={Boolean(busy)} onClick={()=>{setReview(false);setError('');seeStage();}}>{w.cancel}</button>
-     <button type="button" className="shop-primary" disabled={Boolean(busy)||(walletCheckout&&(balance===null||balance<(quote??0)))} onClick={()=>void createOrder()}>{busy==='order'?w.sending:walletCheckout?(lang==='MM'?'လက်ကျန်ဖြင့် ဝယ်ရန်':'Pay with Booster balance'):w.next}<Check size={18} aria-hidden="true"/></button></div>
+     <button type="button" className="shop-primary" disabled={Boolean(busy)||(walletCheckout&&(balance===null||balance<(quote??0)))} onClick={()=>void createOrder()}>{busy==='order'?w.sending:walletCheckout?(instant?w.instantBuy:lang==='MM'?'လက်ကျန်ဖြင့် ဝယ်ရန်':'Pay with Booster balance'):w.next}<Check size={18} aria-hidden="true"/></button></div>
    </>}
    {error&&<p role="alert" className="boost-error">{error}</p>}
   </section>}

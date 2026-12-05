@@ -1,4 +1,6 @@
 const en={
+ instantBuy:'Buy now with Booster balance',instantNote:'Your verified KBZPay balance pays for this order. K9 sends it to the provider right away; delivery time varies.',
+ instantFail:'Checkout could not be confirmed. Check My orders before placing another order.',savedOrder:'Order saved',sentOrder:'Sent to the provider. Track the order for delivery updates.',confirmingOrder:'Waiting for the provider to confirm. Track this order rather than buying again.',checkOrder:'K9 is checking the provider response. Please don’t place the same order again.',trackOrder:'Track order',
  back:'K9 home',orders:'My orders',tag:'K9 DIGITAL · SOCIAL SERVICES',title:'K9 Booster',intro:'Choose a platform, get the full price in kyats, and track your order through K9.',
  browse:'Browse the catalog',step1:'Choose a platform',search:'Search packages',searchHint:'e.g. views or followers',loading:'Checking the live catalog…',
  unavailable:'The live Booster catalog is unavailable right now.',retry:'Try again',empty:'No matching packages. Try another search.',more:'Show more packages',
@@ -12,6 +14,8 @@ const en={
 };
 // Burmese copy: needs native review.
 const my:typeof en={
+ instantBuy:'Booster လက်ကျန်နဲ့ ချက်ချင်းဝယ်ရန်',instantNote:'အတည်ပြုပြီးသား KBZPay လက်ကျန်ထဲက ဖြတ်ပြီး အော်ဒါကို provider ဆီ ချက်ချင်းတင်မယ်။ ပြီးစီးချိန်က package အလိုက် ကွာနိုင်ပါတယ်။',
+ instantFail:'အော်ဒါတင်တာ အတည်မပြုနိုင်သေးပါ။ ထပ်မဝယ်ခင် အော်ဒါများထဲမှာ စစ်ပေးပါ။',savedOrder:'အော်ဒါ မှတ်တမ်းတင်ပြီးပါပြီ',sentOrder:'Provider ဆီ အော်ဒါတင်ပြီးပါပြီ။ ပြီးစီးမှုကို အော်ဒါမှာ စစ်နိုင်ပါတယ်။',confirmingOrder:'Provider အတည်ပြုချက် စောင့်နေပါတယ်။ ထပ်မဝယ်ဘဲ ဒီအော်ဒါကိုပဲ စစ်ပေးပါ။',checkOrder:'Provider ရဲ့ အဖြေကို K9 က စစ်ဆေးနေပါတယ်။ အော်ဒါတူ ထပ်မတင်ပါနဲ့။',trackOrder:'အော်ဒါ ကြည့်ရန်',
  back:'K9 ပင်မ',orders:'အော်ဒါများ',tag:'K9 DIGITAL · ဆိုရှယ်မီဒီယာ ဝန်ဆောင်မှု',title:'K9 Booster',intro:'Platform ရွေးပြီး စုစုပေါင်းဈေးကို ကျပ်နဲ့ကြည့်ပါ။ အော်ဒါကို K9 မှာပဲ စစ်နိုင်ပါတယ်။',
  browse:'ဝန်ဆောင်မှုများ ကြည့်ရန်',step1:'Platform ရွေးပါ',search:'Package ရှာရန်',searchHint:'ဥပမာ views သို့ followers',loading:'လက်ရှိ ဝန်ဆောင်မှုတွေ စစ်နေပါတယ်…',
  unavailable:'အခု Booster ဝန်ဆောင်မှုစာရင်း မရနိုင်သေးပါ။',retry:'ပြန်စမ်းရန်',empty:'ကိုက်ညီတဲ့ package မရှိပါ။ တခြားစာလုံးနဲ့ ရှာကြည့်ပါ။',more:'နောက်ထပ် package များ',
